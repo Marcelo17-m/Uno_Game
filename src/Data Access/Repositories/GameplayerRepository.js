@@ -5,7 +5,7 @@ class GamePlayerRepository {
         return GamePlayer.create(data);
     }
 
-    //se trae cada User
+    //it brings all the users
     async findByGameId(gameId) {
         return GamePlayer.findAll({ where: { gameId }, order: [['turnOrder', 'ASC']],
         include: [{model: User, attributes: ['id', 'username']}], });
