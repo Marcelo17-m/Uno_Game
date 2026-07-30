@@ -8,7 +8,7 @@ const cardModel = (sequelize, DataTypes) => {
                 autoIncrement: true,
             },
             color: {
-                type: DataTypes.STRING,
+                type: DataTypes.ENUM('red', 'yellow', 'green', 'blue', 'wild'),
                 allowNull: false,
             },
             value: {
@@ -19,6 +19,19 @@ const cardModel = (sequelize, DataTypes) => {
                 type: DataTypes.INTEGER,
                 allowNull: false,
             },
+            location: {
+                type: DataTypes.ENUM('deck', 'discard', 'hand'),
+                allowNull: false,
+                defaultValue: 'deck',
+            },
+            ownerId: {//it only has a value if the user it's going to use it
+                type: DataTypes.INTEGER,
+                allowNull: true,
+            },
+            playedAt: {
+                type: DataTypes.DATE,
+                allowNull: true,
+            }
         },
         {
             tableName: 'cards',
@@ -30,6 +43,7 @@ const cardModel = (sequelize, DataTypes) => {
 
     Card.associate = (models) => {
         Card.belongsTo(models.Game, {foreignKey: 'gameId'});
+        Card.belongsTo(models.User, {foreignKey: 'ownerId', as: 'owner'});
     };
 
     return Card;
