@@ -29,7 +29,7 @@ const scoreModel = (sequelize, DataTypes) => {
     );
 
     Score.associate = (models) => {
-        Score.belongsTo(models.Player, {foreignKey: 'playerId'});
+        Score.belongsTo(models.User, {foreignKey: 'playerId', as: 'player'});
         Score.belongsTo(models.Game, {foreignKey: 'gameId'});
     };
 

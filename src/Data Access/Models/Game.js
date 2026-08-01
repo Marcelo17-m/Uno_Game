@@ -7,17 +7,31 @@ const gameModel = (sequelize, DataTypes) => {
                 primaryKey: true,
                 autoIncrement: true,
             },
-            title: {
+            name: {
                 type: DataTypes.STRING,
                 allowNull: false,
             },
-            status: {
-                type: DataTypes.ENUM('waiting', 'active', 'finished'),
-                allowNull: false,
+            rules: {
+                type: DataTypes.STRING,
+                allowNull: true,
             },
-            maxPlayers: {
+            creatorId: {
                 type: DataTypes.INTEGER,
                 allowNull: false,
+            },
+            state: {
+                type: DataTypes.ENUM('waiting', 'in_progress', 'finished'),
+                allowNull: false,
+                defaultValue: 'waiting',
+            },
+            currentPlayerId:{
+                type: DataTypes.INTEGER,
+                allowNull: true,
+            },
+            direction: { //1 indicate right and -1 means left
+                type: DataTypes.INTEGER,
+                allowNull: false,
+                defaultValue: 1,
             },
         },
         {
@@ -29,8 +43,17 @@ const gameModel = (sequelize, DataTypes) => {
     );
 
     Game.associate = (models) => {
+        Game.belongsTo(models.User, { foreignKey: 'creatorId', as: 'creator' });
+        Game.belongsTo(models.User, { foreignKey: 'currentPlayerId', as: 'currentPlayer' });
         Game.hasMany(models.Card, { foreignKey: 'gameId' });
         Game.hasMany(models.Score, { foreignKey: 'gameId' });
+        Game.hasMany(models.GamePlayer, { foreignKey: 'gameId' });
+        Game.belongsToMany(models.User, {
+            through: models.GamePlayer,
+            foreignKey: 'gameId',
+            otherKey: 'userId',
+            as: 'players',
+        });
     };
 
     return Game;
