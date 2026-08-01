@@ -13,6 +13,18 @@ class CardRepository {
         return Card.findByPk(id);
     }
 
+    async findByGameId(gameId) {
+        return Card.findAll({ where: { gameId } });
+    }
+
+    //la carta superior de la pila o sea la ultima jugada
+    async findTopDiscard(gameId){
+        return Card.findOne({
+            where: {gameId, location: 'discard'},
+            order: [['playedAt', 'DESC']],
+        })
+    }
+
     async update(id, data) {
         const card = await Card.findByPk(id);
         if(!card){

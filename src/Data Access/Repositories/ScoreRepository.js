@@ -13,6 +13,10 @@ class ScoreRepository {
         return Score.findByPk(id);
     }
 
+    async findByPlayerId(playerId) {
+        return Score.findAll({ where: { playerId } });
+    }
+
     async update(id, data) {
         const score = await Score.findByPk(id);
         if(!score){
