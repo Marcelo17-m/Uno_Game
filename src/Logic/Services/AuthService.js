@@ -51,7 +51,7 @@ const loginUser = async ({username, password}) => {
     const payload = {sub: user.id, username: user.username};
 
     const accessToken = jwt.sign(payload, process.env.JWT_SECRET, {
-        expiresIn: process.env.JWT_EXPIRES_IN || '1h',
+        expiresIn: process.env.JWT_EXPIRES_IN,
     });
 
     return {accessToken};

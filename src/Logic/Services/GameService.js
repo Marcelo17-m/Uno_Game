@@ -1,6 +1,6 @@
 import gameRepository from '../../Data Access/Repositories/GameRepository.js';
 import userRepository from '../../Data Access/Repositories/UserRepository.js';
-import gamePlayerRepository from '../../Data Access/Repositories/GamePlayerRepository.js';
+import gamePlayerRepository from '../../Data Access/Repositories/GameplayerRepository.js';
 import cardRepository from '../../Data Access/Repositories/CardRepository.js';
 import scoreRepository from '../../Data Access/Repositories/ScoreRepository.js';
 import { AppError } from '../../Middleware/errorHandler.js';
@@ -104,7 +104,7 @@ const leaveGame = async ({gameId, userId}) => {
         const remaining = players.filter((p) => p.userId !== userId);
 
         if (remaining.length > 0){
-            const next = player[(currentIndex +1) % players.length];
+            const next = players[(currentIndex +1) % players.length];
             await gameRepository.update(gameId, {currentPlayerId:next.userId});
         } else {
             await gameRepository.update(gameId, {currentPlayerId: null});
