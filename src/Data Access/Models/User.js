@@ -48,5 +48,11 @@ const userModel = (sequelize, DataTypes) => {
     
     return User;
 };
+//acceder a su base y modificarlo para que nunca devuelve el password
+/*User.prototype.toJSON = function () {
+  const values = { ...this.get() };
+  delete values.password;
+  return values;
+};*/
 
 export default userModel;

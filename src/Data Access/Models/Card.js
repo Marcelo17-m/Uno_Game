@@ -15,6 +15,7 @@ const cardModel = (sequelize, DataTypes) => {
                 type: DataTypes.STRING,
                 allowNull: false,
             },
+            //añadir un type para manejar comodines
             gameId: {
                 type: DataTypes.INTEGER,
                 allowNull: false,

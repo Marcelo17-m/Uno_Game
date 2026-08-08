@@ -20,7 +20,7 @@ const gameModel = (sequelize, DataTypes) => {
                 allowNull: false,
             },
             state: {
-                type: DataTypes.ENUM('waiting', 'in_progress', 'finished'),
+                type: DataTypes.ENUM('waiting', 'in_progress', 'finished'),//añadir un abandonado
                 allowNull: false,
                 defaultValue: 'waiting',
             },
