@@ -1,138 +1,116 @@
 import authService from '../../Logic/Services/AuthService.js';
 import userRepository from '../../Data Access/Repositories/UserRepository.js';
+import * as authRules from '../../Logic/Validators/AuthValidatorRules.js';
+import { revoke } from '../../Middleware/tokenBlacklist.js';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
-import { revoke } from '../../Middleware/tokenBlacklist.js';
+import Result from '../../Logic/Monads/result.js';
 
 jest.mock('../../Data Access/Repositories/UserRepository.js');
+jest.mock('../../Logic/Validators/AuthValidatorRules.js');
+jest.mock('../../Middleware/tokenBlacklist.js');
 jest.mock('bcrypt');
 jest.mock('jsonwebtoken');
-jest.mock('../../Middleware/tokenBlacklist.js');
 
-describe('AuthService', () => {
+describe('AuthService Unit Tests', () => {
     beforeEach(() => {
         jest.clearAllMocks();
     });
 
-    describe('registerUser Register a new user', () => {
-        test('should register a new user with the password hashed and valid data', async () => {
-            userRepository.findByUsername.mockResolvedValue(null);
-            userRepository.findByEmail.mockResolvedValue(null);
-            bcrypt.hash.mockResolvedValue('hashedPassword');
-            userRepository.create.mockResolvedValue({ id: 1, username: 'moni'});
+    describe('registerUser', () => {
+        const payload = {username:'moni', email:'moni@example.com', password:'123'};
 
-            const result = await authService.registerUser({
-                username: 'moni',
-                email: 'moni@example.com',
-                password: 'password123',
-            });
+        test('should return Err if the validation fails', async()=>{
+            const errResult = Result.Err({statusCode:400, message:'Invalid data'});
+            authRules.validateRegisterUser.mockResolvedValue(errResult);
 
-            expect(bcrypt.hash).toHaveBeenCalledWith('password123', 10);
+            const result = await authService.registerUser(payload);
+
+            expect(result.isErr()).toBe(true);
+            expect(result.error).toEqual(errResult.error);
+            expect(userRepository.create).not.toHaveBeenCalled();
+        });
+
+        test('should register the user if the validation is Ok', async()=> {
+            authRules.validateRegisterUser.mockResolvedValue(Result.Ok(true));
+            bcrypt.hash.mockResolvedValue('hashed_password');
+            userRepository.create.mockResolvedValue({id: 1});
+
+            const result = await authService.registerUser(payload);
+
+            expect(result.isOk()).toBe(true);
+            expect(result.value).toEqual({message:'User created successfully'});
+            expect(bcrypt.hash).toHaveBeenCalledWith('123', 10);
             expect(userRepository.create).toHaveBeenCalledWith({
                 username: 'moni',
                 email: 'moni@example.com',
-                password: 'hashedPassword',
+                password: 'hashed_password'
             });
-            expect(result).toEqual({message: 'User created successfully'});
-        });
-
-        test('Throws 400 if the are missing mandatory fields', async () => {
-            await expect(authService.registerUser({ username: 'moni' })).rejects.toMatchObject({
-                statusCode: 400
-            });
-        });
-
-        test('Throws 409 if the username is already taken', async () => {
-            userRepository.findByUsername.mockResolvedValue({ id: 1});
-
-            await expect(
-                authService.registerUser({username: 'moni', email: 'mo@.com', password: '123'})
-            ).rejects.toMatchObject({statusCode: 409, message: 'User alredy exist'});
-        });
-
-        test('Throws 409 if the email already exists', async () => {
-            userRepository.findByUsername.mockResolvedValue(null);
-            userRepository.findByEmail.mockResolvedValue({ id: 2});
-
-            await expect(
-                authService.registerUser({username: 'Adriana', email: 'mo@.com', password: '123'})
-            ).rejects.toMatchObject({statusCode: 409});
         });
     });
 
-    describe('loginUser', () => {
-        test('should return a access_token when credentials are valid', async () => {
-            userRepository.findByUsername.mockResolvedValue({
-                id: 1,
-                username: 'moni',
-                password: 'hashedPassword',
-            });
-            bcrypt.compare.mockResolvedValue(true);
-            jwt.sign.mockReturnValue('fake.jwt.token');
+    describe('loginUser', ()=> {
+        const payload = {username:'moni', password: '123'};
 
-            const result = await authService.loginUser({username:'moni', password: 'password123'});
+        test('should return Err if the validation fails', async ()=> {
+            authRules.validateLoginUser.mockResolvedValue(Result.Err({statusCode:401, message:'Invalid'}));
 
-            expect(bcrypt.compare).toHaveBeenCalledWith('password123', 'hashedPassword');
-            expect(result).toEqual({ accessToken: 'fake.jwt.token'});
-        });
-        
-        test('should throw 401 if the user doesnt exist', async () => {
-            userRepository.findByUsername.mockResolvedValue(null);
+            const result = await authService.loginUser(payload);
 
-            await expect(authService.loginUser({username:'ghost', password: '123'})).rejects.toMatchObject({
-                statusCode: 401,
-                message: 'Invalid Credentials'
-            });
+            expect(result.isErr()).toBe(true);
+            expect(jwt.sign).not.toHaveBeenCalled();
         });
 
-        test('should throw 401 if the passsword is invalid', async () => {
-            userRepository.findByUsername.mockResolvedValue({id: 1, password: 'hashed'});
-            bcrypt.compare.mockResolvedValue(false);
+        test('should generate and return a token if the validation is Ok', async () => {
+            // El validador devuelve el usuario en el Result.Ok
+            authRules.validateLoginUser.mockResolvedValue(Result.Ok({user:{id:1, username:'moni'}}));
+            jwt.sign.mockReturnValue('mocked.jwt.token');
+            process.env.JWT_SECRET = 'secret';
+            process.env.JWT_EXPIRES_IN = '1h';
 
-            await expect(authService.loginUser({username:'moni', password: 'wrongPassword'})).rejects.toMatchObject({
-                statusCode: 401,
-            });
-        });
+            const result = await authService.loginUser(payload);
 
-        test('should throw 400 when user or password are null', async()=> {
-            await expect(authService.loginUser({})).rejects.toMatchObject({
-                statusCode: 400, message: 'Username and password are mandatory'
-            }); 
+            expect(result.isOk()).toBe(true);
+            expect(result.value).toEqual({accessToken: 'mocked.jwt.token'});
+            expect(jwt.sign).toHaveBeenCalledWith(
+                { sub:1, username:'moni'},
+                'secret',
+                { expiresIn:'1h'}
+            );
         });
     });
 
     describe('logoutUser', () => {
-        test('should revoke the token and return a success message', async () => {
-            const result = await authService.logoutUser('some.jwt.token');
+        test('should revoke the token if its Ok', async () => {
+            authRules.validateLogoutUser.mockResolvedValue(Result.Ok(true));
 
-            expect(revoke).toHaveBeenCalledWith('some.jwt.token');
-            expect(result).toEqual({ message: 'User logged out successfully' });
+            const result = await authService.logoutUser('fake-token');
+
+            expect(result.isOk()).toBe(true);
+            expect(result.value).toEqual({message: 'User logged out successfully'});
+            expect(revoke).toHaveBeenCalledWith('fake-token');
+        });
+
+        test('returns Err if the logout validation is Err', async () => {
+            authRules.validateLogoutUser.mockResolvedValue(Result.Err({statusCode: 401, message: 'Invalid token'}));
+
+            const result = await authService.logoutUser('invalid-token');
+
+            expect(result.isErr()).toBe(true);
+            expect(revoke).not.toHaveBeenCalled();
         });
     });
 
     describe('getProfile', () => {
-        test('should return the username and email not the password', async () => {
-            userRepository.findById.mockResolvedValue({
-                id: 1,
-                username: 'moni',
-                email: 'moni@example.com',
-                password: 'hashed',
-            });
+        test('should return the profile if the validation is Ok', async () => {
+            authRules.validateGetProfile.mockResolvedValue(
+                Result.Ok({ user: {username: 'moni', email:'moni@example.com'}})
+            );
 
-            const result = await authService.getProfile(1);
+            const result = await authService.getProfile(10);
 
-            expect(result).toEqual({ username: 'moni', email:'moni@example.com' });
-            expect(result.password).toBeUndefined();
-        });
-
-        test('throws 404 if the user does not exist', async () => {
-            userRepository.findById.mockResolvedValue(null);
-
-            await expect(authService.getProfile(999)).rejects.toMatchObject({
-                statusCode: 404,
-            });
+            expect(result.isOk()).toBe(true);
+            expect(result.value).toEqual({username:'moni',email:'moni@example.com'});
         });
     });
 });
-
-
