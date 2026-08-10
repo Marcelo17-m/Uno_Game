@@ -1,106 +1,113 @@
 import cardService from '../../Logic/Services/CardService.js';
 import cardRepository from '../../Data Access/Repositories/CardRepository.js';
-import gameRepository from '../../Data Access/Repositories/GameRepository.js';
+import * as cardRules from '../../Logic/Validators/CardValidatorRules.js';
+import Result from '../../Logic/Monads/result.js';
 
 jest.mock('../../Data Access/Repositories/CardRepository.js');
-jest.mock('../../Data Access/Repositories/GameRepository.js');
+jest.mock('../../Logic/Validators/CardValidatorRules.js');
 
-describe('CardService', () => {
+describe('CardService Unit Tests', () => {
     beforeEach(() => {
         jest.clearAllMocks();
     });
 
     describe('createCard', () => {
-        test('creates a card with the send values', async () => {
-            gameRepository.findById.mockResolvedValue({id:1});
-            cardRepository.create.mockResolvedValue({id: 5, color: 'blue', value: '3'});
+        const payload = {color:'red', value: '5', gameId: 1, location: 'deck', playedAt: null};
 
-            const result = await cardService.createCard({color: 'blue', value: '3', gameId:1});
+        test('should return Err if the validation fails', async()=> {
+            // validateCreateCard es síncrona en el servicio
+            cardRules.validateCreateCard.mockReturnValue(Result.Err({statusCode: 400, message: 'Error'}));
 
-            expect(cardRepository.create).toHaveBeenCalledWith({
-                color: 'blue', value: '3', gameId:1, location:'deck', playedAt:null
-            });
-            expect(result).toEqual({id: 5, color: 'blue', value: '3'});
+            const result = await cardService.createCard(payload);
+
+            expect(result.isErr()).toBe(true);
+            expect(cardRepository.create).not.toHaveBeenCalled();
         });
 
-        test('throws a 400 if there are missing mandatory fields', async () => {
-            await expect(cardService.createCard({color: 'blue'})).rejects.toMatchObject({
-                statusCode: 400
-            });
+        test('should create the cards if the validation is Ok', async () => {
+            cardRules.validateCreateCard.mockReturnValue(Result.Ok(true));
+            cardRepository.create.mockResolvedValue({id: 1, ...payload});
+
+            const result = await cardService.createCard(payload);
+
+            expect(result.isOk()).toBe(true);
+            expect(result.value).toEqual({id: 1, ...payload});
+            expect(cardRepository.create).toHaveBeenCalledWith(payload);
         });
-
-        test('throws 400 if the color is not valid', async () => {
-            await expect(cardService.createCard({color: 'turquoise', value: '3', gameId:1})).rejects.toMatchObject({
-                statusCode: 400
-            });
-        });
-
-        test('throws 400 if the location is not valid', async () => {
-            await expect(cardService.createCard({color: 'blue', value: '3', gameId:1, location: 'Jupiter'})).rejects.toMatchObject({
-                statusCode: 400
-            });
-        })
-
-        test('throws 400 if the id doesnt exist', async () => {
-            gameRepository.findById.mockResolvedValue(null);
-            await expect(cardService.createCard({color: 'blue', value: '3', gameId:1})).rejects.toMatchObject({statusCode: 400});
-
-        })
     });
 
     describe('getAllCards', () => {
-        test('Get all cards', async () => {
-            cardRepository.findAll.mockResolvedValue([{id:1},{id:2}]);
-
+        test('returns all the cards', async () => {
+            cardRepository.findAll.mockResolvedValue([{id: 1}, {id: 2}]);
             const result = await cardService.getAllCards();
-
-            expect(cardRepository.findAll).toHaveBeenCalled();
-            expect(result).toEqual([{id:1},{id:2}]);
-        })
-    });
-
-    describe('getCardsByGame',() =>{
-        test('Get cards by game', async () =>{
-            cardRepository.findByGameId.mockResolvedValue([{id:1, gameId:1}]);
-
-            const result = await cardService.getCardsByGame(1);
-
-            expect(cardRepository.findByGameId).toHaveBeenCalledWith(1);
-            expect(result).toEqual([{id:1, gameId: 1}]);
+            expect(result).toHaveLength(2);
         });
     });
 
     describe('getCardById', () => {
-        test('retrieves the card when exists', async () => {
-            cardRepository.findById.mockResolvedValue({id:1});
-            await expect(cardService.getCardById(1)).resolves.toEqual({id:1});
+        test('should return Err if the validation fails', async () => {
+            // validateGetCard es síncrona
+            cardRules.validateGetCard.mockReturnValue(Result.Err({ statusCode: 404, message: 'Not found'}));
+
+            const result = await cardService.getCardById(999);
+            expect(result.isErr()).toBe(true);
         });
 
-        test('throws a 404 if it doesnt exists', async () => {
-            cardRepository.findById.mockResolvedValue(null);
-            await expect(cardService.getCardById(999)).rejects.toMatchObject({statusCode: 404});
+        test('should return the card if it exists', async () => {
+            cardRules.validateGetCard.mockReturnValue(Result.Ok({ card: { id: 1, color: 'blue' }}));
+
+            const result = await cardService.getCardById(1);
+            expect(result.isOk()).toBe(true);
+            expect(result.value).toEqual({ id: 1, color: 'blue' });
         });
     });
 
-    describe('update and delete card', () => {
-        test('updates the card', async () => {
-            cardRepository.update.mockResolvedValue({id:1, value:'9'});
-            await expect(cardService.updateCard(1, {value:'9'})).resolves.toEqual({id:1, value:'9'});
+    describe('getCardsByGame', () => {
+        test('should return de cards by the id of the game', async () => {
+            cardRepository.findByGameId.mockResolvedValue([{ id: 1, gameId: 5}]);
+            const result = await cardService.getCardsByGame(5);
+            expect(result).toEqual([{ id: 1, gameId: 5 }]);
+        });
+    });
+
+    describe('updateCard', () => {
+        test('should return Err if the validation fails', async () => {
+            cardRules.validateUpdateCard.mockResolvedValue(Result.Err({statusCode: 400, message: 'Error'}));
+            
+            const result = await cardService.updateCard(1, { location: 'hand'});
+            
+            expect(result.isErr()).toBe(true);
+            expect(cardRepository.update).not.toHaveBeenCalled();
         });
 
-        test('throws a 404 if the card to update doesnt exist', async() => {
-            cardRepository.update.mockResolvedValue(null);
-            await expect(cardService.updateCard(999, {value:'9'})).rejects.toMatchObject({statusCode: 404});
-        })
+        test('should update if the validation is Ok', async () => {
+            cardRules.validateUpdateCard.mockResolvedValue(Result.Ok(true));
+            cardRepository.update.mockResolvedValue({ id: 1, location: 'hand'});
 
-        test('delets the card', async () => {
+            const result = await cardService.updateCard(1, { location: 'hand'});
+            
+            expect(result.isOk()).toBe(true);
+            expect(result.value).toEqual({ id: 1, location: 'hand' });
+            expect(cardRepository.update).toHaveBeenCalledWith(1, { location: 'hand'});
+        });
+    });
+
+    describe('deleteCard', () => {
+        test('Returns Err if something fails', async () => {
+            cardRules.validateDeleteCard.mockResolvedValue(Result.Err({ statusCode: 404, message: 'Not found'}));
+            const result = await cardService.deleteCard(999);
+            expect(result.isErr()).toBe(true);
+        });
+
+        test('should delete if its Ok', async () => {
+            cardRules.validateDeleteCard.mockResolvedValue(Result.Ok(true));
             cardRepository.delete.mockResolvedValue(true);
-            await expect(cardService.deleteCard(1)).resolves.toEqual(true);
-        });
 
-        test('throws a 404 if the card doesnt exists', async () => {
-            cardRepository.delete.mockResolvedValue(false);
-            await expect(cardService.deleteCard(999)).rejects.toMatchObject({statusCode: 404});
+            const result = await cardService.deleteCard(1);
+            
+            expect(result.isOk()).toBe(true);
+            expect(result.value).toBe(true);
+            expect(cardRepository.delete).toHaveBeenCalledWith(1);
         });
     });
 });
