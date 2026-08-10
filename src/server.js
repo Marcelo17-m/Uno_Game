@@ -1,5 +1,5 @@
-import app from './src/app.js';
-import sequelize from './src/Data Access/database.js';
+import app from './app.js';
+import sequelize from './Data Access/database.js';
 
 const PORT = process.env.PORT || 3000;
 
