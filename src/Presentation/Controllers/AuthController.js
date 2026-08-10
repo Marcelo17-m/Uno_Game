@@ -1,41 +1,22 @@
 import authService from '../../Logic/Services/AuthService.js';
+import { handleResult } from '../../Middleware/handleResult.js';  
 
-class AuthController {
-    async register(req, res, next){
-        try {
-            const result = await authService.registerUser(req.body);
-            res.status(201).json(result);
-        } catch (err){
-            next(err);
-        }
-    }
+export const register = async (req, res, next) => {
+    const result = await authService.registerUser(req.body);
+    handleResult(res, result, 201);
+};
 
-    async login(req, res, next){
-        try {
-            const result = await authService.loginUser(req.body);
-            res.json(result);
-        } catch(err){
-            next(err);
-        }
-    }
+export const login = async (req, res, next) => {
+    const result = await authService.loginUser(req.body);
+    handleResult(res, result);
+};
 
-    async logout(req, res, next){
-        try {
-            const result = await authService.logoutUser(req.token);
-            res.json(result);
-        } catch (err) {
-            next(err);
-        }
-    }
-
-    async profile(req, res, next) {
-        try {
-            const result = await authService.getProfile(req.user.id);
-            res.json(result);
-        } catch (err) {
-            next(err);
-        }
-    } 
+export const logout = async (req, res, next) => {
+    const result = await authService.logoutUser(req.token);
+    handleResult(res, result);
 }
 
-export default new AuthController();
+export const profile = async (req, res, next) => {
+    const result = await authService.getProfile(req.user.id);
+    handleResult(res, result);
+};

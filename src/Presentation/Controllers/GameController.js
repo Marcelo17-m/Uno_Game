@@ -1,132 +1,78 @@
 import gameService from '../../Logic/Services/GameService.js';
+import { handleResult } from '../../Middleware/handleResult.js';
 
-class GameController {
-    async create(req, res, next) {
-        try {
-            const {name, rules} = req.body;
-            const game = await gameService.createGame({name, rules, creatorId: req.user.id});
-            res.status(201).json({message: 'Game created successfully', game_id: game.id});
-        } catch (err){
-            next(err);
-        }
-    }
+export const create = async (req, res, next)=>{
+    const {name, rules} = req.body;
+    const result = await gameService.createGame({name, rules, creatorId: req.user.id});
+    //aqui como necesitamos una respuesta especifica tenemos que hacerla manual
+    //Distinta al objeto que devuelve el service
 
-    async getAll(req, res, next){
-        try {
-            const games = await gameService.getAllGames();
-            res.json(games);
-        } catch (err){
-            next(err);
-        }
-    }
+    if (result.isErr()) return handleResult(res, result);
+    return res.status(201).json({message: 'Game created successfully', game_id: result.value.id});
+};
 
-    async getById(req, res, next){
-        try {
-            const game = await gameService.getGameById(req.params.id);
-            res.json(game);
-        } catch (err){
-            next(err);
-        }
-    }
+export const getAll = async (req, res, next)=>{
+    const games = await gameService.getAllGames();
+    res.json(games);
+};
 
-    async update(req, res, next){
-        try {
-            const game = await gameService.updateGame(req.params.id, req.body);
-            res.json(game);
-        } catch (err){
-            next(err);
-        }
-    }
+export const getById = async (req, res, next)=>{
+    const result = await gameService.getGameById(req.params.id);
+    handleResult(res, result);
+};
 
-    async delete(req, res, next){
-        try {
-            await gameService.deleteGame(req.params.id);
-            res.status(204).send();
-        } catch(err){
-            next(err);
-        }
-    }
+export const update = async (req, res, next)=>{
+    const result = await gameService.updateGame(req.params.id, req.body);
+    handleResult(res, result);
+};
 
-    async join(req, res, next){
-        try {
-            const result = await gameService.joinGame({gameId: req.body.game_id, userId: req.user.id});
-            res.json(result);
-        } catch (err) {
-            next(err);
-        }
-    }
+export const deleteG = async (req, res, next)=>{
+    const result = await gameService.deleteGame(req.params.id);
+    if(result.isErr()) return handleResult(res, result);
+    res.status(204).send();
+};
 
-    async start(req,res,next){
-        try {
-            const result = await gameService.startGame({gameId: req.body.game_id, userId: req.user.id});
-            res.json(result);
-        } catch(err){
-            next(err);
-        }
-    }
+export const join = async (req, res, next)=>{
+    const result = await gameService.joinGame({gameId: req.body.game_id, userId: req.user.id});
+    handleResult(res, result);
+};
 
-    async leave(req, res, next){
-        try {
-            const result = await gameService.leaveGame({gameId: req.body.game_id, userId: req.user.id});
-            res.json(result);
-        } catch(err){
-            next(err);
-        }
-    }
+export const start = async (req, res, next)=>{
+    const result = await gameService.startGame({gameId: req.body.game_id, userId: req.user.id});
+    handleResult(res, result);
+};
 
-    async end(req, res, next){
-        try {
-            const result = await gameService.endGame({gameId: req.body.game_id, userId: req.user.id});
-            res.json(result);
-        } catch(err){
-            next(err);
-        }
-    }
+export const leave = async (req, res, next)=>{
+    const result = await gameService.leaveGame({gameId: req.body.game_id, userId: req.user.id});
+    handleResult(res, result);
+};
 
-    async state(req, res, next){
-        try {
-            const result = await gameService.getGameState(req.body.game_id);
-            res.json(result);
-        } catch (err){
-            next(err);
-        }
-    }
+export const end = async (req, res,next)=>{
+    const result = await gameService.endGame({gameId: req.body.game_id, userId: req.user.id});
+    handleResult(res, result);
+};
 
-    async players(req, res, next){
-        try {
-            const result = await gameService.getGamePlayers(req.body.game_id);
-            res.json(result);
-        } catch (err){
-            next(err);
-        }
-    }
+export const getState = async (req, res, next)=>{
+    const result = await gameService.getGameState(req.body.game_id);
+    handleResult(res, result);
+};
 
-    async currentPlayer(req, res, next){
-        try {
-            const result = await gameService.getCurrentPlayer(req.body.game_id);
-            res.json(result);
-        } catch(err){
-            next(err);
-        }
-    }
+export const getPlayers = async (req, res, next)=>{
+    const result = await gameService.getGamePlayers(req.body.game_id);
+    handleResult(res, result);
+};
 
-    async topCard(req, res, next){
-        try {
-            const result = await gameService.getTopCard(req.body.game_id);
-            res.json(result);
-        } catch(err){
-            next(err);
-        }
-    }
+export const getCurrentPlayer = async (req, res, next)=>{
+    const result = await gameService.getCurrentPlayer(req.body.game_id);
+    handleResult(res, result);
+};
 
-    async scores(req, res, next){
-        try {
-            const result = await gameService.getGameScores(req.body.game_id);
-            res.json(result);
-        } catch(err){
-            next(err);
-        }
-    }
+export const getTopCard = async (req, res, next)=>{
+    const result = await gameService.getTopCard(req.body.game_id);
+    handleResult(res, result);
+};
+
+export const getScores = async (req, res, next)=>{
+    const result = await gameService.getGameScores(req.body.game_id);
+    handleResult(res, result);
 }
-
-export default new GameController();

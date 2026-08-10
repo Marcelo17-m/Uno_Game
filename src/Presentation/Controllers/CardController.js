@@ -1,50 +1,28 @@
 import cardService from '../../Logic/Services/CardService.js';
+import { handleResult } from '../../Middleware/handleResult.js';
 
-class CardController {
-    async create(req, res, next) {
-        try {
-            const card = await cardService.createCard(req.body);
-            res.status(201).json(card);
-        } catch (err){
-            next(err);
-        }
-    }
+export const create = async (req, res, next) => {
+    const result = await cardService.createCard(req.body);
+    handleResult(res, result, 201);
+};
 
-    async getAll(req, res, next){
-        try {
-            const cards = await cardService.getAllCards();
-            res.json(cards);
-        } catch (err){
-            next(err);
-        }
-    }
+export const getAll = async (req, res, next) => {
+    const cards = await cardService.getAllCards();
+    res.json(cards);
+};
 
-    async getById(req, res, next){
-        try {
-            const card = await cardService.getCardById(req.params.id);
-            res.json(card);
-        } catch (err){
-            next(err);
-        }
-    }
+export const getById = async (req, res, next) => {
+    const result = await cardService.getCardById(req.params.id);
+    handleResult(res, result);
+};
 
-    async update(req, res, next){
-        try {
-            const card = await cardService.updateCard(req.params.id, req.body);
-            res.json(card);
-        } catch (err){
-            next(err);
-        }
-    }
+export const update = async (req, res, next) => {
+    const result = await cardService.updateCard(req.params.id, req.body);
+    handleResult(res, result);
+};
 
-    async delete(req, res, next){
-        try {
-            await cardService.deleteCard(req.params.id);
-            res.status(204).send();
-        } catch(err){
-            next(err);
-        }
-    }
-}
-
-export default new CardController();
+export const deleteC = async (req,res,next)=>{
+    const result = await cardService.deleteCard(req.params.id);
+    if (result.isErr()) return handleResult(res, result);
+    res.status(204).send();
+};
