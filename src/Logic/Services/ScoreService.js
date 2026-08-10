@@ -1,24 +1,12 @@
 import scoreRepository from '../../Data Access/Repositories/ScoreRepository.js';
-import gameRepository from '../../Data Access/Repositories/GameRepository.js';
-import userRepository from '../../Data Access/Repositories/UserRepository.js';
-import { AppError } from '../../Middleware/errorHandler.js';
+import * as scoreRules from '../Validators/ScoreValidationRules.js';
 
 const createScore = async ({playerId, gameId, score}) => {
-    if (!playerId || !gameId || score === undefined) {
-        throw new AppError('playerId, gameId and score are mandatory', 400);
-    }
+    const result = await scoreRules.validateCreateScore({playerId, gameId, score});
+    if (result.isErr()) return result;
 
-    const game = await gameRepository.findById(gameId);
-    if(!game) {
-        throw new AppError('the gameId doesnt exist', 400);
-    }
-
-    const player = await userRepository.findById(playerId);
-    if(!player) {
-        throw new AppError('the playerId doesnt exist', 400);
-    }
-
-    return scoreRepository.create({playerId, gameId, score});
+    const created = await scoreRepository.create({playerId, gameId, score});
+    return result.map(()=> created);
 };
 
 const getAllScores = async () => {
@@ -26,9 +14,10 @@ const getAllScores = async () => {
 };
 
 const getScoreById = async (id) => {
-    const score = await scoreRepository.findById(id);
-    if (!score) throw new AppError('Score not found', 404);
-    return score;
+    const result = await scoreRules.validateGetScore({ id });
+    if (result.isErr()) return result;
+ 
+    return result.map(({ score }) => score);
 };
 
 const getScoresByPlayer = async (playerId) => {
@@ -36,15 +25,19 @@ const getScoresByPlayer = async (playerId) => {
 }
 
 const updateScore = async (id, data) => {
+    const result = await scoreRules.validateUpdateScore({ id, ...data });
+    if (result.isErr()) return result;
+ 
     const score = await scoreRepository.update(id, data);
-    if (!score) throw new AppError('Score not found', 404);
-    return score;
+    return result.map(() => score);
 };
 
 const deleteScore = async (id) => {
-    const deleted = await scoreRepository.delete(id);
-    if (!deleted) throw new AppError('Score not found', 404);
-    return true;
+    const result = await scoreRules.validateDeleteScore({ id });
+    if (result.isErr()) return result;
+ 
+    await scoreRepository.delete(id);
+    return result.map(() => true);
 };
 
 export default {deleteScore, updateScore, getScoreById, getScoresByPlayer, getAllScores, createScore};

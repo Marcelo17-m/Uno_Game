@@ -1,27 +1,12 @@
 import cardRepository from '../../Data Access/Repositories/CardRepository.js';
-import gameRepository from '../../Data Access/Repositories/GameRepository.js';
-import { AppError } from '../../Middleware/errorHandler.js';
-
-const VALID_COLORS = ['red', 'yellow', 'green', 'blue', 'wild'];
-const VALID_LOCATIONS = ['deck', 'discard', 'hand'];
+import * as cardRules from '../Validators/CardValidatorRules.js';
 
 const createCard = async ({color, value, gameId, location = 'deck', playedAt = null}) => {
-    if (!color || !value || !gameId) {
-        throw new AppError('color, value and GameId are mandatory', 400);
-    }
-    if (!VALID_COLORS.includes(color)) {
-        throw new AppError(`color debe ser uno de: ${VALID_COLORS.join(', ')}`, 400);
-    }
-    if (!VALID_LOCATIONS.includes(location)) {
-        throw new AppError(`location debe ser uno de: ${VALID_LOCATIONS.join(', ')}`, 400);
-    }
+    const result = cardRules.validateCreateCard({color, value, gameId, location, playedAt});
+    if(result.isErr()) return result;
 
-    const game = await gameRepository.findById(gameId);
-    if(!game) {
-        throw new AppError('the gameId doesnt exist', 400);
-    }
-
-    return cardRepository.create({ color, value, gameId, location, playedAt });
+    const card = await cardRepository.create({color, value, gameId, location, playedAt});
+    return result.map(()=> card);
 };
 
 const getAllCards = async () => {
@@ -29,9 +14,10 @@ const getAllCards = async () => {
 };
 
 const getCardById = async (id) => {
-    const card = await cardRepository.findById(id);
-    if (!card) throw new AppError('Card not found', 404);
-    return card;
+    const result = cardRules.validateGetCard({id});
+    if(result.isErr()) return result;
+
+    return result.map(({card})=> card);
 };
 
 const getCardsByGame = async (gameId) => {
@@ -39,15 +25,19 @@ const getCardsByGame = async (gameId) => {
 };
 
 const updateCard = async (id, data) => {
+    const result = await cardRules.validateUpdateCard({id, ...data});
+    if(result.isErr()) return result;
+
     const card = await cardRepository.update(id, data);
-    if (!card) throw new AppError('Card not found', 404);
-    return card; //future update manage error when calling for an unexisting gameId
+    return result.map(()=> card);
 };
 
 const deleteCard = async (id) => {
-    const deleted = await cardRepository.delete(id);
-    if (!deleted) throw new AppError('Card not found', 404);
-    return true;
+    const result = await cardRules.validateDeleteCard({id});
+    if (result.isErr()) return result;
+ 
+    await cardRepository.delete(id);
+    return result.map(() => true);
 };
 
 export default {deleteCard, updateCard, getCardById, getAllCards, createCard, getCardsByGame};
