@@ -1,102 +1,93 @@
 import scoreService from '../../Logic/Services/ScoreService.js';
 import scoreRepository from '../../Data Access/Repositories/ScoreRepository.js';
-import userRepository from '../../Data Access/Repositories/UserRepository.js';
-import gameRepository from '../../Data Access/Repositories/GameRepository.js';
- 
-jest.mock('../../Data Access/Repositories/ScoreRepository.js');
-jest.mock('../../Data Access/Repositories/UserRepository.js');
-jest.mock('../../Data Access/Repositories/GameRepository.js');
+import * as scoreRules from '../../Logic/Validators/ScoreValidationRules.js';
+import Result from '../../Logic/Monads/result.js';
 
-describe('ScoreService', () => {
+jest.mock('../../Data Access/Repositories/ScoreRepository.js');
+jest.mock('../../Logic/Validators/ScoreValidationRules.js');
+
+describe('ScoreService Unit Tests', ()=>{
     beforeEach(() => {
         jest.clearAllMocks();
     });
 
-    describe('createScore', () => {
-        test('creates the score when playerId and gameId are valid', async () => {
-            userRepository.findById.mockResolvedValue({id:1});
-            gameRepository.findById.mockResolvedValue({id:1});
-            scoreRepository.create.mockResolvedValue({id: 1,score: 100});
+    describe('createScore', ()=>{
+        const payload = {playerId:1, gameId:1, score:500};
 
-            await expect(scoreService.createScore({playerId: 1, gameId: 1, score: 100}))
-            .resolves.toEqual({id: 1, score: 100});
+        test('return Err if it fails', async () => {
+            scoreRules.validateCreateScore.mockResolvedValue(Result.Err({statusCode:400}));
+            
+            const result = await scoreService.createScore(payload);
+            
+            expect(result.isErr()).toBe(true);
+            expect(scoreRepository.create).not.toHaveBeenCalled();
         });
 
-        test('throws a 400 if the are any mandatory fields missing', async () => {
-            await expect(scoreService.createScore({playerId: 1})).rejects.toMatchObject({statusCode: 400});
-        });
+        test('creates the score if the validation is correct', async ()=>{
+            scoreRules.validateCreateScore.mockResolvedValue(Result.Ok(true));
+            scoreRepository.create.mockResolvedValue({id:10, ...payload});
 
-        test('throws a 400 if the playerId is not valid', async () => {
-            userRepository.findById.mockResolvedValue(null);
-
-            await expect(scoreService.createScore({playerId: 999, gameId: 1, score: 10}))
-            .rejects.toMatchObject({statusCode: 400});
-        });
-
-        test('throws a 400 if the gameId is not valid', async () => {
-            userRepository.findById.mockResolvedValue({ id: 1 });
-            gameRepository.findById.mockResolvedValue(null);
-
-            await expect(scoreService.createScore({playerId: 1, gameId: 999, score: 10}))
-            .rejects.toMatchObject({statusCode: 400});
+            const result = await scoreService.createScore(payload);
+            
+            expect(result.isOk()).toBe(true);
+            expect(result.value).toEqual({id:10, ...payload});
+            expect(scoreRepository.create).toHaveBeenCalledWith(payload);
         });
     });
 
-    describe('getAllScores', () => {
-        test('get all the scores', async () => {
-            scoreRepository.findAll.mockResolvedValue([{id:1},{id:2}]);
-            
+    describe('getAllScores and getScoresByPlayer', ()=>{
+        test('getAllScores returns direct array', async () => {
+            scoreRepository.findAll.mockResolvedValue([{id:1}]);
             const result = await scoreService.getAllScores();
-            
-            expect(scoreRepository.findAll).toHaveBeenCalled();
-            expect(result).toEqual([{id:1},{id:2}]);
+            expect(result).toHaveLength(1);
+        });
+
+        test('getScoresByPlayer returns a direct array', async()=>{
+            scoreRepository.findByPlayerId.mockResolvedValue([{id:1, playerId:5}]);
+            const result = await scoreService.getScoresByPlayer(5);
+            expect(result).toEqual([{ id: 1, playerId: 5 }]);
+            expect(scoreRepository.findByPlayerId).toHaveBeenCalledWith(5);
         });
     });
 
-    describe('getScoresByPlayer', ()=> {
-        test('get the scores by the player', async () => {
-            scoreRepository.findByPlayerId.mockResolvedValue([{id:1, playerId:1}]);
-            
-            const result = await scoreService.getScoresByPlayer(1);
-            
-            expect(scoreRepository.findByPlayerId).toHaveBeenCalledWith(1);
-            expect(result).toEqual([{id:1, playerId: 1}]);
+    describe('getScoreById', ()=>{
+        test('return if the validator fails with Err', async ()=>{
+            scoreRules.validateGetScore.mockResolvedValue(Result.Err({statusCode:404}));
+            const result = await scoreService.getScoreById(99);
+            expect(result.isErr()).toBe(true);
+        });
+
+        test('returns the score if the validator is Ok', async()=>{
+            scoreRules.validateGetScore.mockResolvedValue(Result.Ok({score:{ id:1, score:100}}));
+            const result = await scoreService.getScoreById(1);
+            expect(result.isOk()).toBe(true);
+            expect(result.value).toEqual({ id: 1, score: 100 });
         });
     });
 
-    describe('getScoreById', () => {
-        test('retrieves the score when exists', async () => {
-            scoreRepository.findById.mockResolvedValue({id:1});
-            await expect(scoreService.getScoreById(1)).resolves.toEqual({id:1});
-        });
+    describe('updateScore', ()=>{
+        test('updates the data if the validator is Ok', async()=>{
+            scoreRules.validateUpdateScore.mockResolvedValue(Result.Ok(true));
+            scoreRepository.update.mockResolvedValue({id:1, score:200});
 
-        test('throws a 404 if it doesnt exists', async () => {
-            scoreRepository.findById.mockResolvedValue(null);
-            await expect(scoreService.getScoreById(999)).rejects.toMatchObject({statusCode: 404});
+            const result = await scoreService.updateScore(1, {score:200});
+            
+            expect(result.isOk()).toBe(true);
+            expect(result.value).toEqual({id:1, score:200});
+            expect(scoreRepository.update).toHaveBeenCalledWith(1,{score:200});
         });
     });
 
-    describe('deleteScore', () => {
-        test('deletes the score', async () => {
+    describe('deleteScore', ()=>{
+        test('eliminates the score if its true then return Ok', async ()=>{
+            scoreRules.validateDeleteScore.mockResolvedValue(Result.Ok(true));
             scoreRepository.delete.mockResolvedValue(true);
-            await expect(scoreService.deleteScore(1)).resolves.toEqual(true);
-        });
 
-        test('throws a 404 if the score doesnt exists', async () => {
-            scoreRepository.delete.mockResolvedValue(false);
-            await expect(scoreService.deleteScore(999)).rejects.toMatchObject({statusCode: 404});
+            const result = await scoreService.deleteScore(1);
+            
+            expect(result.isOk()).toBe(true);
+            expect(result.value).toBe(true);
+            expect(scoreRepository.delete).toHaveBeenCalledWith(1);
         });
     });
-
-    describe('update the score', () => {
-        test('update the score correctly', async ()=> {
-            scoreRepository.update.mockResolvedValue({id:1, score: 100});
-            await expect(scoreService.updateScore(1, {score: 100})).resolves.toEqual({id:1, score: 100});
-        });
-
-        test('updates a card that doesnt exists', async ()=>{
-            scoreRepository.update.mockResolvedValue(null);
-            await expect(scoreService.updateScore(999, {score: 100})).rejects.toMatchObject({statusCode: 404});
-        });
-    })
 });
