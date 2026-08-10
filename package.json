@@ -1,13 +1,17 @@
 {
-  "name": "capstone",
+  "name": "capstone-UnoGame",
   "version": "1.0.0",
-  "description": "",
+  "description": "A copy of the popular UnoGame running with a API using node.js, sequelize, mySQL",
   "main": "server.js",
   "scripts": {
     "test": "jest --watchAll",
     "test:watch": "jest --watch",
     "test:coverage": "cross-env NODE_ENV=test jest --coverage --runInBand",
-    "dev": "node --watch server.js"
+    "dev": "node --watch src/server.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://gitlab.com/jala-university1/cohort-5/ES.CSPR-244.GA.T2.26.M1/SD/capstones/capstone-marcelo-medrano0125/capstone-marcelo-medrano"
   },
   "keywords": [],
   "author": "",
