@@ -4,7 +4,7 @@ import gameModel from './Game.js';
 import cardModel from './Card.js';
 import scoreModel from './Score.js';
 import userModel from './User.js';
-import gamePlayerModel from './GamePlayer.js';
+import gamePlayerModel from './Gameplayer.js';
 
 const createModels = (sequelize) => {
     const models = {};
