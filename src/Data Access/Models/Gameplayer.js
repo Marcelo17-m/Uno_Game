@@ -18,7 +18,7 @@ const gamePlayerModel = (sequelize, DataTypes) => {
             turnOrder: {
                 type: DataTypes.INTEGER,
                 allowNull: false,
-                defaultVaLUE: 0,
+                defaultValue: 0,
             },
             score: {
                 type: DataTypes.INTEGER,
