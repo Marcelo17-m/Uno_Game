@@ -3,14 +3,14 @@ import Result from '../../Logic/Monads/result.js';
 
 describe('composeAsyncValidators', () => {
     test('runs every validator in order and merges their Ok values into one accumulated object', async () => {
-        const addA = async () => Result.Ok({a:1});
-        const addB = async (data) => Result.Ok({b:data.a + 1});
+        const addA = async (data) => Result.Ok({ ...data, a: 1 });
+        const addB = async (data) => Result.Ok({ ...data, b: data.a + 1 });
 
         const validate = composeAsyncValidators(addA, addB);
         const result = await validate({});
 
         expect(result.isOk()).toBe(true);
-        expect(result.value).toEqual({a:1, b:2});
+        expect(result.value).toEqual({ a: 1, b: 2 });
     });
 
     test('stops at the first Err and never runs the remaining validators', async () => {
