@@ -2,8 +2,8 @@ import cardRepository from '../../Data Access/Repositories/CardRepository.js';
 import * as cardRules from '../Validators/CardValidatorRules.js';
 
 const createCard = async ({color, value, gameId, location = 'deck', playedAt = null}) => {
-    const result = cardRules.validateCreateCard({color, value, gameId, location, playedAt});
-    if(result.isErr()) return result;
+    const result = await cardRules.validateCreateCard({color, value, gameId, location, playedAt});
+    if (result.isErr()) return result;
 
     const card = await cardRepository.create({color, value, gameId, location, playedAt});
     return result.map(()=> card);
@@ -14,7 +14,7 @@ const getAllCards = async () => {
 };
 
 const getCardById = async (id) => {
-    const result = cardRules.validateGetCard({id});
+    const result = await cardRules.validateGetCard({id});
     if(result.isErr()) return result;
 
     return result.map(({card})=> card);
