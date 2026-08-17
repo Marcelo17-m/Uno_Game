@@ -1,4 +1,4 @@
-import gameService from '../../Logic/Services/GameService.js';
+import {gameService} from '../../container.js';
 import { handleResult } from '../../Middleware/handleResult.js';
 
 export const create = async (req, res, next)=>{
