@@ -1,4 +1,4 @@
-import authService from '../../Logic/Services/AuthService.js';
+import { authService } from '../../container.js';
 import { handleResult } from '../../Middleware/handleResult.js';  
 
 export const register = async (req, res, next) => {
