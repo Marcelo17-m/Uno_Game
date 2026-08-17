@@ -10,5 +10,7 @@ module.exports = {
         'src/Logic/Services/**/*.js',
         'src/Data Access/Repositories/**/*.js',
         'src/Presentation/Controllers/**/*.js',
+        'src/Logic/Monads/**/*.js',
+        'src/Helpers/**/*.js',
     ],
 };
