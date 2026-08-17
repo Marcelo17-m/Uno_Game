@@ -1,4 +1,4 @@
-import scoreService from '../../Logic/Services/ScoreService.js';
+import {scoreService} from '../../container.js';
 import { handleResult } from '../../Middleware/handleResult.js';
 
 export const create = async(req,res,next)=>{
