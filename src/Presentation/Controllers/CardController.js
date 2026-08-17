@@ -1,4 +1,4 @@
-import cardService from '../../Logic/Services/CardService.js';
+import {cardService} from '../../container.js';
 import { handleResult } from '../../Middleware/handleResult.js';
 
 export const create = async (req, res, next) => {
