@@ -1,6 +1,6 @@
 import Result from '../Monads/result.js';
 
-export const createGameValidator = ({ gameRepository, userRepository, gamePlayerRepository }) => {
+export const createGameValidator = ({ gameRepository, userRepository, gamePlayerRepository, cardRepository, helpers }) => {
     const VALID_STATES = ['waiting', 'in_progress', 'finished'];
 
     const validateIdProvided = async(data) =>{
@@ -115,11 +115,66 @@ export const createGameValidator = ({ gameRepository, userRepository, gamePlayer
         }
         return Result.Ok(data);
     };
+
+    const validateIsPlayerTurn = async (data) => {
+        if (data.game.currentPlayerId !== data.userId){
+           return Result.Err({ statusCode: 403, message: "It is not your turn to play." });
+        }
+        return Result.Ok(data);
+    };
+
+    const validateCardInHand = async (data) =>{
+        const hand = await cardRepository.findPlayerHand(data.gameId, data.userId);
+
+        const cardGenerator = helpers.findCardInHand(hand, data.cardString);
+        const playedCard = cardGenerator.next().value;
+
+        if (!playedCard){
+            return Result.Err({statusCode: 400, message: 'You dont have that card in your hand' });
+        }
+
+        return Result.Ok({...data, playedCard});
+    };
+
+    const validateValidMove = async (data) => {
+        const topCard = await cardRepository.findTopDiscard(data.gameId);
+
+        if (!helpers.isValidMove(data.playedCard, topCard, data.game.currentColor)) {
+            return Result.Err({
+                statusCode: 400,
+                message: 'Invalid card. Please play a card that matches the top card on the discard pile'
+            });
+        }
+
+        return Result.Ok({...data, topCard});
+    };
+
+    const validateHasNoPlayableCard = async (data) => {
+        const topCard = await cardRepository.findTopDiscard(data.gameId);
+        const hand = await cardRepository.findPlayerHand(data.gameId, data.userId);
+
+        const hasPlayableCard = hand.some((card) => helpers.isValidMove(card, topCard, data.game.currentColor));
+        if(hasPlayableCard){
+            return Result.Err({ statusCode: 400, message: 'You have a playable card, you must play it instead of drawing' });
+        }
+
+        return Result.Ok({...data, topCard});
+    };
+
+    const validateDeckHasCards = async (data) => {
+        const deckCards = await cardRepository.findNextInDeck(data.gameId);
+        if(deckCards.length === 0){
+            return Result.Err({ statusCode: 400, message: 'There are no cards left in the deck' });
+        }
+        return Result.Ok({ ...data, deckCard: deckCards[0] });
+};
+
     return {
         validateIdProvided, validateGameExists, validateStateValidIfProvided,
         validateCreateGameFieldsProvided, validateCreatorExists, validateGameIdProvided,
         validateGameExistsByGameId, validateGameIsWaiting, validateUserNotAlreadyJoined,
         validateIsCreator, validateGameIsWaitingToStart, validateEnoughPlayers,
-        validateUserIsInGame, validateIsCreatorToEnd, validateGameInProgress
+        validateUserIsInGame, validateIsCreatorToEnd, validateGameInProgress, validateIsPlayerTurn,
+        validateValidMove, validateCardInHand, validateHasNoPlayableCard, validateDeckHasCards
     };
 };
