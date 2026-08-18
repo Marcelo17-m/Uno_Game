@@ -5,6 +5,10 @@ class CardRepository {
         return Card.create(data);
     }
 
+    async bulkCreate(cardsData) {
+        return Card.bulkCreate(cardsData);
+    }
+
     async findAll() {
         return Card.findAll();
     }
@@ -15,6 +19,27 @@ class CardRepository {
 
     async findByGameId(gameId) {
         return Card.findAll({ where: { gameId } });
+    }
+    
+    async findPlayerHand(gameId, userId) {
+        return Card.findAll({
+            where: {
+                gameId,
+                ownerId: userId,
+                location: 'hand'
+            }
+        });
+    }
+
+    async findNextInDeck(gameId, limit = 1) {
+        return Card.findAll({
+            where: {
+                gameId,
+                location: 'deck'
+            },
+            order: [['id', 'ASC']],
+            limit,
+        });
     }
 
     //la carta superior de la pila o sea la ultima jugada
