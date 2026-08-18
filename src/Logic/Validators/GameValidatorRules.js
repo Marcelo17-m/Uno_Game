@@ -60,10 +60,30 @@ export const createGameRules = (gameValidator) => {
         gameValidator.validateGameInProgress
     );
 
+    const validatePlayCard = composeAsyncValidators(
+        gameValidator.validateGameIdProvided,
+        gameValidator.validateGameExistsByGameId,
+        gameValidator.validateUserIsInGame,
+        gameValidator.validateGameInProgress,
+        gameValidator.validateIsPlayerTurn,
+        gameValidator.validateCardInHand,
+        gameValidator.validateValidMove,
+    );
+
+    const validateDrawCard = composeAsyncValidators(
+        gameValidator.validateGameIdProvided,
+        gameValidator.validateGameExistsByGameId,
+        gameValidator.validateUserIsInGame,
+        gameValidator.validateGameInProgress,
+        gameValidator.validateIsPlayerTurn,
+        gameValidator.validateHasNoPlayableCard,
+        gameValidator.validateDeckHasCards
+    );
+
     return {
         validateCreateGame, validateGetGame, validateGetGameState, validateGetGamePlayers,
         validateGetCurrentPlayer, validateGetTopCard, validateGetGameScores,
         validateUpdateGame, validateDeleteGame, validateJoinGame, validateStartGame,
-        validateLeaveGame, validateEndGame
+        validateLeaveGame, validateEndGame, validatePlayCard, validateDrawCard
     };
 };
