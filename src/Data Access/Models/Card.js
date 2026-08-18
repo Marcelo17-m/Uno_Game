@@ -8,7 +8,11 @@ const cardModel = (sequelize, DataTypes) => {
                 autoIncrement: true,
             },
             color: {
-                type: DataTypes.ENUM('red', 'yellow', 'green', 'blue', 'wild'),
+                type: DataTypes.ENUM('red', 'yellow', 'green', 'blue'),
+                allowNull: true,
+            },
+            type: {
+                type: DataTypes.ENUM('number', 'action', 'wild'),
                 allowNull: false,
             },
             value: {
