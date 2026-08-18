@@ -18,6 +18,10 @@ import { createCardRules} from './Logic/Validators/CardValidatorRules.js';
 import { createGameValidator} from './Logic/Validators/GameValidator.js';
 import { createGameService} from './Logic/Services/GameService.js';
 import { createGameRules} from './Logic/Validators/GameValidatorRules.js';
+import { generateAndShuffleDeck } from './Helpers/deckHelper.js';
+import { distributeCardsRecursively } from './Helpers/distributionHelper.js';
+import { findCardInHand } from './Helpers/cardFinder.js';
+import { isValidMove } from './Helpers/cardRules.js';
 
 const hashProvider = {
     hash: (plain, rounds) => bcrypt.hash(plain, rounds),
@@ -67,7 +71,10 @@ export const cardService = createCardService({
     cardRules,
 });
 
-const gameValidator = createGameValidator({gameRepository, userRepository, gamePlayerRepository});
+const gameValidator = createGameValidator({
+    gameRepository, userRepository, gamePlayerRepository,
+    cardRepository, helpers: {findCardInHand, isValidMove}
+});
 const gameRules = createGameRules(gameValidator);
 
 export const gameService = createGameService({
@@ -76,7 +83,8 @@ export const gameService = createGameService({
     gamePlayerRepository,
     cardRepository,
     scoreRepository,
-    gameRules
+    gameRules,
+    helpers: { generateAndShuffleDeck, distributeCardsRecursively }
 });
 
 
