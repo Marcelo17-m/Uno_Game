@@ -33,6 +33,10 @@ const gameModel = (sequelize, DataTypes) => {
                 allowNull: false,
                 defaultValue: 1,
             },
+            currentColor: {
+                type: DataTypes.STRING,
+                allowNull: true,//it's null until the first wild card
+            },
         },
         {
             tableName: 'games',
