@@ -25,6 +25,11 @@ const gamePlayerModel = (sequelize, DataTypes) => {
                 allowNull: false,
                 defaultValue: 0,
             },
+            saidUno: {
+                type: DataTypes.BOOLEAN,
+                allowNull: false,
+                defaultValue: false,
+            },
             joinedAt: {
                 type:DataTypes.DATE,
                 allowNull: false,
