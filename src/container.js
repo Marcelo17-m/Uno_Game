@@ -5,6 +5,7 @@ import userRepository from './Data Access/Repositories/UserRepository.js';
 import scoreRepository from './Data Access/Repositories/ScoreRepository.js';
 import cardRepository from './/Data Access/Repositories/CardRepository.js';
 import gamePlayerRepository from './Data Access/Repositories/GameplayerRepository.js';
+import historyRepository from './Data Access/Repositories/HistoryRepository.js';
 import { revoke } from './Middleware/tokenBlacklist.js';
 import { createAuthValidator } from './Logic/Validators/AuthValidator.js';
 import { createAuthRules } from './Logic/Validators/AuthValidatorRules.js';
@@ -22,6 +23,7 @@ import { generateAndShuffleDeck } from './Helpers/deckHelper.js';
 import { distributeCardsRecursively } from './Helpers/distributionHelper.js';
 import { findCardInHand } from './Helpers/cardFinder.js';
 import { isValidMove } from './Helpers/cardRules.js';
+import { calculateHandScore } from './Helpers/scoreHelper.js';
 
 const hashProvider = {
     hash: (plain, rounds) => bcrypt.hash(plain, rounds),
@@ -61,7 +63,8 @@ export const scoreService = createScoreService({
 const cardValidator = createCardValidator({cardRepository, gameRepository,
         config: {
         validLocations: ['deck', 'discard', 'hand'],
-        validColors: ['red', 'yellow', 'green', 'blue', 'wild'],
+        validColors: ['red', 'yellow', 'green', 'blue'],
+        validTypes: ['number', 'action', 'wild'],
     }
 });
 const cardRules = createCardRules(cardValidator);
@@ -73,7 +76,8 @@ export const cardService = createCardService({
 
 const gameValidator = createGameValidator({
     gameRepository, userRepository, gamePlayerRepository,
-    cardRepository, helpers: {findCardInHand, isValidMove}
+    cardRepository, helpers: {findCardInHand, isValidMove},
+    config: { validColors: ['red', 'yellow', 'green', 'blue']}
 });
 const gameRules = createGameRules(gameValidator);
 
@@ -83,8 +87,9 @@ export const gameService = createGameService({
     gamePlayerRepository,
     cardRepository,
     scoreRepository,
+    historyRepository,
     gameRules,
-    helpers: { generateAndShuffleDeck, distributeCardsRecursively }
+    helpers: { generateAndShuffleDeck, distributeCardsRecursively, calculateHandScore }
 });
 
 
