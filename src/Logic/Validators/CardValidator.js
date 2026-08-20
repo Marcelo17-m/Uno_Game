@@ -26,14 +26,21 @@ export const createCardValidator = ({cardRepository, gameRepository, config})=>{
 
     const validateColorValid = async (data) => {
         if (data.color !== undefined && !config.validColors.includes(data.color)) {
-            return Result.Err({statusCode:400, message:`color debe ser uno de: ${VALID_COLORS.join(', ')}` });
+            return Result.Err({statusCode:400, message:`color debe ser uno de: ${config.validColors.join(', ')}` });
         }
         return Result.Ok(data);
     };
 
     const validateLocationValid = async(data) =>{
         if (data.location !== undefined && !config.validLocations.includes(data.location)){
-            return Result.Err({ statusCode: 400, message: `location debe ser uno de: ${VALID_LOCATIONS.join(', ')}` });
+            return Result.Err({ statusCode: 400, message: `location debe ser uno de: ${config.validLocations.join(', ')}` });
+        }
+        return Result.Ok(data);
+    };
+
+    const validateTypeValid = async(data) =>{
+        if (data.type !== undefined && !config.validTypes.includes(data.type)){
+            return Result.Err({ statusCode: 400, message: `type debe ser uno de: ${config.validTypes.join(', ')}` });
         }
         return Result.Ok(data);
     };
@@ -63,6 +70,7 @@ export const createCardValidator = ({cardRepository, gameRepository, config})=>{
         validateLocationValid,
         validateCreateFieldsProvided,
         validateColorValid,
-        validateCardExists
+        validateCardExists,
+        validateTypeValid
     };
 };
