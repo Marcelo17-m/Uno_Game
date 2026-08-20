@@ -44,6 +44,7 @@ const userModel = (sequelize, DataTypes) => {
             otherKey: 'gameId',
             as: 'games',
         });
+        User.hasMany(models.History, {foreignKey: 'playerId'})
     };
     
     return User;
