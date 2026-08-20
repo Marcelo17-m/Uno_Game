@@ -5,6 +5,7 @@ export const createCardRules = (cardValidator) => ({
         cardValidator.validateCreateFieldsProvided,
         cardValidator.validateColorValid,
         cardValidator.validateLocationValid,
+        cardValidator.validateTypeValid,
         cardValidator.validateGameExistsForCard
     ),
     validateGetCard: composeAsyncValidators(
@@ -17,6 +18,7 @@ export const createCardRules = (cardValidator) => ({
         cardValidator.validateCardExists,
         cardValidator.validateColorValid,
         cardValidator.validateLocationValid,
+        cardValidator.validateTypeValid,
         cardValidator.validateGameExistsIfGameIdProvided
     ),
     validateDeleteCard: composeAsyncValidators(
