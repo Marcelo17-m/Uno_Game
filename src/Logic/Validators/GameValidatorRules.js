@@ -20,6 +20,7 @@ export const createGameRules = (gameValidator) => {
     const validateGetCurrentPlayer = validateGetGame;
     const validateGetTopCard = validateGetGame;
     const validateGetGameScores = validateGetGame;
+    const validateGetGameHistory = validateGetGame;
 
     const validateUpdateGame = composeAsyncValidators(
         gameValidator.validateIdProvided,
@@ -67,6 +68,7 @@ export const createGameRules = (gameValidator) => {
         gameValidator.validateGameInProgress,
         gameValidator.validateIsPlayerTurn,
         gameValidator.validateCardInHand,
+        gameValidator.validateChosenColorIfWild,
         gameValidator.validateValidMove,
     );
 
@@ -80,10 +82,38 @@ export const createGameRules = (gameValidator) => {
         gameValidator.validateDeckHasCards
     );
 
+    const validateSayUno = composeAsyncValidators(
+        gameValidator.validateGameIdProvided,
+        gameValidator.validateGameExistsByGameId,
+        gameValidator.validateGameInProgress,
+        gameValidator.validateUserIsInGame,
+        gameValidator.validateHandHasOneCard,
+        gameValidator.validateNotAlreadySaidUno
+    );
+
+    const validateCatchUno = composeAsyncValidators(
+        gameValidator.validateGameIdProvided,
+        gameValidator.validateGameExistsByGameId,
+        gameValidator.validateGameInProgress,
+        gameValidator.validateUserIsInGame,          
+        gameValidator.validateTargetUserIdProvided,
+        gameValidator.validateNotCatchingSelf,
+        gameValidator.validateTargetIsInGame,
+        gameValidator.validateTargetHandHasOneCard,
+        gameValidator.validateTargetHasNotSaidUno
+    );
+
+    const validateGetOwnHand = composeAsyncValidators(
+        gameValidator.validateGameIdProvided,
+        gameValidator.validateGameExistsByGameId,
+        gameValidator.validateUserIsInGame
+    );
+
     return {
         validateCreateGame, validateGetGame, validateGetGameState, validateGetGamePlayers,
         validateGetCurrentPlayer, validateGetTopCard, validateGetGameScores,
         validateUpdateGame, validateDeleteGame, validateJoinGame, validateStartGame,
-        validateLeaveGame, validateEndGame, validatePlayCard, validateDrawCard
+        validateLeaveGame, validateEndGame, validatePlayCard, validateDrawCard, validateSayUno,
+        validateCatchUno, validateGetGameHistory, validateGetOwnHand
     };
 };
