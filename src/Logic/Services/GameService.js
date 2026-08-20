@@ -4,7 +4,7 @@
 // respuesta con result.map(...) para que el controller siempre reciba un Result
 export const createGameService = ({ 
     gameRepository, userRepository, gamePlayerRepository, 
-    cardRepository, scoreRepository, gameRules, helpers }) => {
+    cardRepository, scoreRepository, historyRepository, gameRules, helpers }) => {
         
     const createGame = async ({name, rules, creatorId}) => {
         const result = await gameRules.validateCreateGame({name, rules, creatorId});
@@ -194,11 +194,32 @@ export const createGameService = ({
             playedAt: new Date()
         });
 
+        //we registry the play
+        await historyRepository.create({
+            gameId,
+            playerId: userId,
+            action: `Played ${playedCard.color ? playedCard.color + ' ' : ''}${playedCard.value}`,
+        });
+
         //logic for the next turn
         const players = await gamePlayerRepository.findByGameId(gameId);
         players.sort((a, b) => a.turnOrder - b.turnOrder);
+        // if your hand is left with 1 card or any amount after playing your declaration of saying UNO
+        // is not going to apply to the new hand it resets
+        const currentGamePlayer = players.find((p) => p.userId === userId);
+        const cardPoints = helpers.calculateHandScore([playedCard]);
+        await gamePlayerRepository.update(currentGamePlayer.id, { saidUno: false,
+            score: currentGamePlayer.score + cardPoints });
+
+        //if the player has no cards after this the match ends right here
+        const remainingHand = await cardRepository.findPlayerHand(gameId, userId);
+        if (remainingHand.length === 0){//add a future extra validation to say uno with 2 cards
+            const gameOverPayload = await finishGameByEmptyHand({ gameId, players, winnerUserId: userId });
+            return result.map(()=> gameOverPayload)
+        }
 
         const currentIndex = players.findIndex((p) => p.userId === userId);
+        const totalPlayers = players.length;
 
         let step = 1;
         let newDirection = game.direction;
@@ -211,23 +232,36 @@ export const createGameService = ({
             step = 2;
         } else if (playedCard.value === 'draw_two') {
             step = 2;
-            drawCard = 2;
+            drawCount = 2;
         } else if (playedCard.value === 'wild_draw_four') {
         step = 2;
         drawCount = 4;
         }
 
-        const totalPlayers = players.length;
+        //who is going to get the turn but we skipped
+        let skippedPlayerId = null;
+        if (step === 2){
+            const skippedIndex = (currentIndex + newDirection + totalPlayers) % totalPlayers;
+            skippedPlayerId = players[skippedIndex].userId;
+        }
         //who draws the cards is always the same person in the new direction no matter what
         if (drawCount > 0){
-            const immediateNextIndex = (currentIndex + newDirection + totalPlayers) % totalPlayers;
-            const affectedPlayerId = players[immediateNextIndex].userId;
-
             const drawnCards = await cardRepository.findNextInDeck(gameId, drawCount);
             for (const card of drawnCards){
-                await cardRepository.update(card.id, { location: 'hand', ownerId: affectedPlayerId });
+                await cardRepository.update(card.id, { location: 'hand', ownerId: skippedPlayerId });
             }
+            //so however has to drew cards now it doesnt has 1 card we are going to sum the cards
+            //so now the UNO doesnt count
+            const affectedGamePlayer = players.find((p) => p.userId === skippedPlayerId);
+            await gamePlayerRepository.update(affectedGamePlayer.id, { saidUno: false });
         }
+
+        // we leave the history knowing that his turn got skipped either by a skip, reverse, 
+        //draw two or draw four
+        if (skippedPlayerId){
+            await historyRepository.create({ gameId, playerId: skippedPlayerId, action: 'Skipped turn' });
+        }
+
         //we sum totalPlayers before applying the remainder to avoid negative indices
         const nextIndex = (currentIndex + (step * newDirection % totalPlayers) + totalPlayers) % totalPlayers;
         const nextPlayerId = players[nextIndex].userId;
@@ -252,21 +286,118 @@ export const createGameService = ({
         const result = await gameRules.validateDrawCard({ gameId, userId });
         if (result.isErr()) return result;
 
-        const {deckCard} = result.value;
+        const {deckCard, game} = result.value;
 
         await cardRepository.update(deckCard.id, {
             location: 'hand',
             ownerId: userId,
         });
 
+        //whenever you drawCard it means you are not with one card anymore
+        await gamePlayerRepository.update(result.value.gamePlayer.id, { saidUno: false });
+
+        const players = await gamePlayerRepository.findByGameId(gameId);
+        players.sort((a, b) => a.turnOrder - b.turnOrder);
+        const currentIndex = players.findIndex((p) => p.userId === userId);
+        const totalPlayers = players.length;
+        const nextIndex = (currentIndex+game.direction+totalPlayers) % totalPlayers;
+        const nextPlayerId = player[nextIndex].userId;
+
+        await gameRepository.update(gameId, {currentPlayerId: nextPlayerId});
+
+        await historyRepository.create({ gameId, playerId: userId, action: 'Drew a card'});
+
         return result.map(() => ({
         message: 'Card drawn successfully',
         cardDrawn: `${deckCard.color ? deckCard.color + ' ' : ''}${deckCard.value}`
-    }));
+        }));
     }
+
+    const sayUno = async ({gameId, userId}) => {
+        const result = await gameRules.validateSayUno({gameId, userId});
+        if (result.isErr()) return result;
+
+        const {gamePlayer} = result.value;
+        await gamePlayerRepository.update(gamePlayer.id, {saidUno: true});
+        await historyRepository.create({ gameId, playerId: userId, action: 'Said UNO'}); 
+
+        return result.map(() => ({message: 'Player Said UNOOOO successfully'}));
+    }
+
+    const catchUno = async ({gameId, userId, targetUserId}) => {
+        const result = await gameRules.validateCatchUno({gameId, userId, targetUserId});
+        if (result.isErr()) return result;
+
+        const {targetGamePlayer} = result.value;
+
+        const penaltyCards = await cardRepository.findNextInDeck(gameId, 2);
+        for (const card of penaltyCards){
+            await cardRepository.update(card.id, {location: 'hand', ownerId: targetUserId});
+        }
+
+        //this hand is alredy penalized so we reset
+        await gamePlayerRepository.update(targetGamePlayer.id, {saidUno: false});
+        const targetUser = await userRepository.findById(targetUserId);
+        await historyRepository.create({
+            gameId,
+            playerId: userId,
+            action: `Caught ${targetUser.username} without saying UNO`,
+        });
+
+        return result.map(()=> ({ message:'Player was caught without saying UNO and drew 2 penalty cards' }));
+    }
+
+    const finishGameByEmptyHand = async ({gameId, players, winnerUserId}) => {
+        const WINNER_BONUS = 150;
+        const players = await gamePlayerRepository.findByGameId(gameId);
+        const scores = {};
+        let winnerUsername = null;
+
+        //we run all th players including the winner and we calculate the score based on the cards
+        // that are left
+        for (const gamePlayer of players) {
+            let finalScore = gamePlayer.score;
+
+            if (gamePlayer.userId === winnerUserId) {
+                finalScore += WINNER_BONUS;
+                await gamePlayerRepository.update(gamePlayer.id, { score:finalScore});
+                winnerUsername = gamePlayer.User.username;
+            }
+            await scoreRepository.create({playerId:gamePlayer.userId, gameId, score:finalScore});
+            scores[gamePlayer.User.username] = finalScore;
+        }
+        await gameRepository.update(gameId, { state: 'finished', currentPlayerId: null });
+        await historyRepository.create({ gameId, playerId: winnerUserId, action: 'WON THE GAMEE!!!'}); 
+        return { message: `${winnerUsername} has won the game!`, scores };
+    }
+
+    const getGameHistory = async (gameId) => {
+        const result = await gameRules.validateGetGameHistory({id: gameId});
+        if (result.isErr()) return result;
+
+        const historyEntries = await historyRepository.findByGameId(gameId);
+
+        return result.map(()=> ({
+            history: historyEntries.map((entry) =>({
+                player: entry.player.username,
+                action: entry.action,
+            }))
+        }));
+    };
+
+    const getOwnHand = async ({gameId, userId}) => {
+        const result = await gameRules.validateGetOwnHand({gameId, userId});
+        if (result.isErr()) return result;
+
+        const hand = await cardRepository.findPlayerHand(gameId, userId);
+
+        return result.map(() => ({
+        hand: hand.map((card) => `${card.color ? card.color + ' ' : ''}${card.value}`)
+        }));
+    };
 
     return {createGame, getAllGames, getGameById, updateGame, deleteGame, joinGame, startGame,
         leaveGame, endGame, getGameState, getGamePlayers, getCurrentPlayer, getTopCard, getGameScores,
-        playCard, drawCard
+        playCard, drawCard, sayUno, catchUno, getGameHistory, getOwnHand
     };
 };
