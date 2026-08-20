@@ -1,6 +1,6 @@
 import Result from '../Monads/result.js';
 
-export const createGameValidator = ({ gameRepository, userRepository, gamePlayerRepository, cardRepository, helpers }) => {
+export const createGameValidator = ({ gameRepository, userRepository, gamePlayerRepository, cardRepository, helpers, config }) => {
     const VALID_STATES = ['waiting', 'in_progress', 'finished'];
 
     const validateIdProvided = async(data) =>{
@@ -167,14 +167,81 @@ export const createGameValidator = ({ gameRepository, userRepository, gamePlayer
             return Result.Err({ statusCode: 400, message: 'There are no cards left in the deck' });
         }
         return Result.Ok({ ...data, deckCard: deckCards[0] });
-};
+    };
 
+    const validateChosenColorIfWild = async (data) =>{
+        if (data.playedCard.type === 'wild'){
+            if (!data.chosenColor || !config.validColors.includes(data.chosenColor)){
+                return Result.Err({
+                    statusCode: 400,
+                    message: `chosenColor is required and must be one of: ${config.validColors} when playing a wild card`
+                });
+            }
+        }
+        return Result.Ok(data);
+    };
+
+    const validateHandHasOneCard = async (data) => {
+        const hand = await cardRepository.findPlayerHand(data.gameId, data.userId);
+        if (hand.length!==1){//maybe two to be able to say uno and then play the card.
+            return Result.Err({statusCode:400, message: 'You dont have exactly one card in your hand cheater!'})
+        }
+        return Result.Ok(data);
+    };
+
+    const validateNotAlredySaidUno = async (data) =>{
+        if (data.gamePlayer.saidUno){
+            return Result.Err({statusCode:400, message: 'You alredy said UNO buddy'});
+        }
+        return Result.Ok(data);
+    };
+
+    const validateTargetUserIdProvided = async (data) =>{
+        if (!data.targetUserId){
+            return Result.Err({statusCode:400, message: 'targetUserId is required'});
+        }
+        return Result.Ok(data);
+    };
+
+    const validateNotCatchingSelf = async (data)=>{
+        if (data.userId === data.targetUserId){
+            return Result.Err({statusCode:400, message: 'You cant snitch yourself for not saying uno bro'});
+        }
+        return Result.Ok(data);
+    };
+
+    const validateTargetIsInGame = async (data) =>{
+        const targetGamePlayer = await gamePlayerRepository.findByGameAndUser(data.gameId, data.targetUserId);
+        if (!targetGamePlayer) {
+            return Result.Err({ statusCode: 400, message:'targetUserId is not part of this game'});
+        }
+        return Result.Ok({ ...data, targetGamePlayer });
+    };
+
+    const validateTargetHandHasOneCard = async (data) => {
+        const hand = await cardRepository.findPlayerHand(data.gameId, data.targetUserId);
+        if (hand.length !==1){
+            return Result.Err({statusCode:400, message: 'Your target doesnt have exactly one card you cheater!'})
+        }
+        return Result.Ok(data);
+    };
+
+    const validateTargetHasNotSaidUno = async (data) =>{
+        if (data.targetGamePlayer.saidUno) {
+            return Result.Err({ statusCode: 400, message: 'target already said UNO, cant be penalized' });
+        }
+        return Result.Ok(data);
+    }
+ 
     return {
         validateIdProvided, validateGameExists, validateStateValidIfProvided,
         validateCreateGameFieldsProvided, validateCreatorExists, validateGameIdProvided,
         validateGameExistsByGameId, validateGameIsWaiting, validateUserNotAlreadyJoined,
         validateIsCreator, validateGameIsWaitingToStart, validateEnoughPlayers,
         validateUserIsInGame, validateIsCreatorToEnd, validateGameInProgress, validateIsPlayerTurn,
-        validateValidMove, validateCardInHand, validateHasNoPlayableCard, validateDeckHasCards
+        validateValidMove, validateCardInHand, validateHasNoPlayableCard, validateDeckHasCards, validateChosenColorIfWild,
+        validateHandHasOneCard, validateTargetHasNotSaidUno, validateTargetHandHasOneCard,
+        validateTargetIsInGame, validateNotCatchingSelf, validateTargetUserIdProvided, validateNotAlredySaidUno,
+        
     };
 };
