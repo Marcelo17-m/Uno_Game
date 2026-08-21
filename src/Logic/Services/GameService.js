@@ -301,7 +301,7 @@ export const createGameService = ({
         const currentIndex = players.findIndex((p) => p.userId === userId);
         const totalPlayers = players.length;
         const nextIndex = (currentIndex+game.direction+totalPlayers) % totalPlayers;
-        const nextPlayerId = player[nextIndex].userId;
+        const nextPlayerId = players[nextIndex].userId;
 
         await gameRepository.update(gameId, {currentPlayerId: nextPlayerId});
 
@@ -347,7 +347,7 @@ export const createGameService = ({
         return result.map(()=> ({ message:'Player was caught without saying UNO and drew 2 penalty cards' }));
     }
 
-    const finishGameByEmptyHand = async ({gameId, players, winnerUserId}) => {
+    const finishGameByEmptyHand = async ({gameId, winnerUserId}) => {
         const WINNER_BONUS = 150;
         const players = await gamePlayerRepository.findByGameId(gameId);
         const scores = {};
@@ -396,8 +396,45 @@ export const createGameService = ({
         }));
     };
 
+    const getGameStateDetail = async ({gameId, userId}) => {
+        const result = await gameRules.validateGetGameStateDetail({gameId, userId});
+        if (result.isErr()) return result;
+
+        const {game} = result.value;
+
+        const players = await gamePlayerRepository.findByGameId(gameId);
+        const topCard = await cardRepository.findTopDiscard(gameId);
+        const historyEntries = await historyRepository.findByGameId(gameId);
+        const currentPlayerUser = game.currentPlayerId ? await userRepository.findById(game.currentPlayerId)
+            : null;
+
+        const hands = {};
+        for (const gp of players){
+            if (gp.userId === userId){
+                //only the person that asked is going to get the his own real cards
+                const ownHand = await cardRepository.findPlayerHand(gameId, userId);
+                hands[gp.User.username] = ownHand.map(
+                    (card) => `${card.color ? card.color + ' ' : ''}${card.value}`
+                );
+            } else {
+                //to the rivals only the amount of cards
+                const rivalHand = await cardRepository.findPlayerHand(gameId, gp.userId);
+                hands[gp.User.username] = {cardCount: rivalHand.length};
+            }
+        }
+        return result.map(() => ({
+        currentPlayer: currentPlayerUser?.username ?? null,
+        topCard: topCard ? `${topCard.color ? topCard.color + ' ' : ''}${topCard.value}` : null,
+        hands,
+        turnHistory: historyEntries.map((entry) => ({
+            player: entry.player.username,
+            action: entry.action,
+            })),
+        }));
+    }
+
     return {createGame, getAllGames, getGameById, updateGame, deleteGame, joinGame, startGame,
         leaveGame, endGame, getGameState, getGamePlayers, getCurrentPlayer, getTopCard, getGameScores,
-        playCard, drawCard, sayUno, catchUno, getGameHistory, getOwnHand
+        playCard, drawCard, sayUno, catchUno, getGameHistory, getOwnHand, getGameStateDetail
     };
 };
