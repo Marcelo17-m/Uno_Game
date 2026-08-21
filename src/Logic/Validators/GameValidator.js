@@ -189,7 +189,7 @@ export const createGameValidator = ({ gameRepository, userRepository, gamePlayer
         return Result.Ok(data);
     };
 
-    const validateNotAlredySaidUno = async (data) =>{
+    const validateNotAlreadySaidUno = async (data) =>{
         if (data.gamePlayer.saidUno){
             return Result.Err({statusCode:400, message: 'You alredy said UNO buddy'});
         }
@@ -241,7 +241,7 @@ export const createGameValidator = ({ gameRepository, userRepository, gamePlayer
         validateUserIsInGame, validateIsCreatorToEnd, validateGameInProgress, validateIsPlayerTurn,
         validateValidMove, validateCardInHand, validateHasNoPlayableCard, validateDeckHasCards, validateChosenColorIfWild,
         validateHandHasOneCard, validateTargetHasNotSaidUno, validateTargetHandHasOneCard,
-        validateTargetIsInGame, validateNotCatchingSelf, validateTargetUserIdProvided, validateNotAlredySaidUno,
+        validateTargetIsInGame, validateNotCatchingSelf, validateTargetUserIdProvided, validateNotAlreadySaidUno,
         
     };
 };
