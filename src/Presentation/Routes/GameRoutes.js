@@ -20,5 +20,13 @@ router.post('/players', authMiddleware, gameController.getPlayers);
 router.post('/current-player', authMiddleware, gameController.getCurrentPlayer);
 router.post('/top-card', authMiddleware, gameController.getTopCard);
 router.post('/scores', authMiddleware, gameController.getScores);
+
+router.post('/play-card', authMiddleware, gameController.playCard);
+router.post('/draw-card', authMiddleware, gameController.drawCard);
+router.post('/say-uno', authMiddleware, gameController.sayUno);
+router.post('/catch-uno', authMiddleware, gameController.catchUno);
+router.post('/hand', authMiddleware, gameController.getOwnHand);
+router.post('/history', authMiddleware, gameController.getHistory);
+router.post('/state-detail', authMiddleware, gameController.getStateDetail);
  
 export default router;
