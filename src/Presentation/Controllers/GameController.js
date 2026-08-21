@@ -75,4 +75,52 @@ export const getTopCard = async (req, res, next)=>{
 export const getScores = async (req, res, next)=>{
     const result = await gameService.getGameScores(req.body.game_id);
     handleResult(res, result);
-}
+};
+
+export const playCard = async (req, res, next) => {
+    const {game_id, card, chosen_color} = req.body;
+    const result = await gameService.playCard({
+        gameId: game_id,
+        userId: req.user.id,
+        cardString: card,
+        chosenColor: chosen_color,
+    });
+    handleResult(res, result);
+};
+
+export const drawCard = async (req, res, next) =>{
+    const result = await gameService.drawCard({gameId:req.body.game_id, userId:req.user.id});
+    handleResult(res, result);
+};
+
+export const sayUno = async (req, res, next)=>{
+    const result = await gameService.sayUno({gameId:req.body.game_id, userId:req.user.id});
+    handleResult(res, result);
+};
+
+export const catchUno = async (req, res, next)=>{
+    const result = await gameService.catchUno({
+        gameId: req.body.game_id,
+        userId: req.user.id,
+        targetUserId: req.body.target_user_id,
+    });
+    handleResult(res, result);
+};
+
+export const getOwnHand = async (req, res, next)=>{
+    const result = await gameService.getOwnHand({gameId:req.body.game_id, userId:req.user.id});
+    handleResult(res, result);
+};
+
+export const getHistory = async (req, res, next)=>{
+    const result = await gameService.getGameHistory(req.body.game_id);
+    handleResult(res, result);
+};
+
+export const getStateDetail = async(req,res,next)=>{
+    const result = await gameService.getGameStateDetail({
+        gameId: req.body.game_id,
+        userId: req.user.id,
+    });
+    handleResult(res, result);
+};
