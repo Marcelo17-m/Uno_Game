@@ -1,4 +1,4 @@
-import { History } from '../Models/index.js';
+import { History, User } from '../Models/index.js';
 
 class HistoryRepository {
     async create(data) {
@@ -9,9 +9,9 @@ class HistoryRepository {
         return History.findAll({
             where: {gameId},
             order: [['createdAt', 'ASC']],
-            include: [{model: User, as: 'player', attributes: ['id', 'username']}],
+            include: [{model:User, as:'player', attributes:['id', 'username']}],
         });
     }
 }
 
-export default new CardRepository();
+export default new HistoryRepository();
