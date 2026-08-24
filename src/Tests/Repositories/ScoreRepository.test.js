@@ -3,51 +3,72 @@ import gameRepository from '../../Data Access/Repositories/GameRepository.js';
 import userRepository from '../../Data Access/Repositories/UserRepository.js';
 import models from '../../Data Access/Models/index.js';
 
-describe('ScoreRepository (end-to-end)',()=>{
+describe('ScoreRepository', ()=>{
     let game;
-    let player;
+    let alice;
 
-    beforeAll(async()=>{
+    beforeAll(async ()=>{
         await models.sequelize.sync();
     });
 
-    beforeEach(async()=>{
-        player = await userRepository.create({username:'alice',email:'a@a.com', password:'x'});
-        const creator = await userRepository.create({username:'creator', email:'c@c.com', password:'x'});
-        game = await gameRepository.create({name:'Partida A',creatorId:creator.id, state:'finished'});
+    beforeEach(async ()=>{
+        alice = await userRepository.create({ username:'alice', email:'a@a.com', password:'x' });
+        game = await gameRepository.create({ name:'Partida A', creatorId: alice.id, state:'waiting' });
     });
 
-    afterEach(async()=>{
-        await models.Score.destroy({where:{}, truncate:true});
-        await models.Game.destroy({where:{}, truncate:true});
-        await models.User.destroy({where:{}, truncate:true});
+    afterEach(async ()=>{
+        await models.Score.destroy({ where:{}, truncate:true });
+        await models.Game.destroy({ where:{}, truncate:true });
+        await models.User.destroy({ where:{}, truncate:true });
     });
 
-    it('create() inserts a real score related to a game and a user', async()=>{
-        const score = await scoreRepository.create({playerId:player.id, gameId:game.id, score:100});
+    test('create() inserts a score tied to the player and the game', async ()=>{
+        const score = await scoreRepository.create({ playerId: alice.id, gameId: game.id, score: 34 });
         expect(score.id).toBeDefined();
-        expect(score.playerId).toBe(player.id);
-        expect(score.score).toBe(100);
+        expect(score.playerId).toBe(alice.id);
+        expect(score.score).toBe(34);
     });
 
-    it('findByPlayerId() returns the user of that user',async()=>{
-        const otherPlayer = await userRepository.create({username:'bob', email:'b@b.com', password:'x'});
-        await scoreRepository.create({playerId:player.id, gameId:game.id, score:100 });
-        await scoreRepository.create({playerId:otherPlayer.id, gameId:game.id, score:50});
-        const scores = await scoreRepository.findByPlayerId(player.id);
-        expect(scores).toHaveLength(1);
-        expect(scores[0].score).toBe(100);
+    test('findAll() returns every score', async ()=>{
+        await scoreRepository.create({ playerId: alice.id, gameId: game.id, score: 34 });
+        expect(await scoreRepository.findAll()).toHaveLength(1);
     });
 
-    it('update() modifies an existent score',async()=>{
-        const created = await scoreRepository.create({playerId:player.id, gameId:game.id, score:100});
-        const updated = await scoreRepository.update(created.id, { score: 150 });
-        expect(updated.score).toBe(150);
+    test('findById() returns the matching score', async ()=>{
+        const created = await scoreRepository.create({ playerId: alice.id, gameId: game.id, score: 34 });
+        expect((await scoreRepository.findById(created.id)).id).toBe(created.id);
     });
 
-    it('delete() eliminates an existent score', async()=>{
-        const created = await scoreRepository.create({playerId:player.id, gameId:game.id, score: 100});
+    test('findById() returns null if the score doesnt exist', async ()=>{
+        expect(await scoreRepository.findById(9999)).toBeNull();
+    });
+
+    test('findByPlayerId() returns only the scores of that player', async ()=>{
+        const bob = await userRepository.create({ username:'bob', email:'b@b.com', password:'x' });
+        await scoreRepository.create({ playerId: alice.id, gameId: game.id, score: 34 });
+        await scoreRepository.create({ playerId: bob.id, gameId: game.id, score: 12 });
+        const aliceScores = await scoreRepository.findByPlayerId(alice.id);
+        expect(aliceScores).toHaveLength(1);
+        expect(aliceScores[0].playerId).toBe(alice.id);
+    });
+
+    test('update() modifies an existent score', async ()=>{
+        const created = await scoreRepository.create({ playerId: alice.id, gameId: game.id, score: 34 });
+        const updated = await scoreRepository.update(created.id, { score: 50 });
+        expect(updated.score).toBe(50);
+    });
+
+    test('update() returns null if the score doesnt exist', async ()=>{
+        expect(await scoreRepository.update(9999, { score: 50 })).toBeNull();
+    });
+
+    test('delete() eliminates an existent score and returns true', async ()=>{
+        const created = await scoreRepository.create({ playerId: alice.id, gameId: game.id, score: 34 });
         expect(await scoreRepository.delete(created.id)).toBe(true);
         expect(await scoreRepository.findById(created.id)).toBeNull();
+    });
+
+    test('delete() returns null if the score doesnt exist', async ()=>{
+        expect(await scoreRepository.delete(9999)).toBeNull();
     });
 });
