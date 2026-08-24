@@ -1,9 +1,17 @@
 import request from 'supertest';
 import app from '../../app.js';
-import scoreService from '../../Logic/Services/ScoreService.js';
+import { scoreService } from '../../container.js';
 import Result from '../../Logic/Monads/result.js';
 
-jest.mock('../../Logic/Services/ScoreService.js');
+jest.mock('../../container.js', () => ({
+    scoreService: {
+        createScore: jest.fn(),
+        getAllScores: jest.fn(),
+        getScoreById: jest.fn(),
+        updateScore: jest.fn(),
+        deleteScore: jest.fn()
+    }
+}));
 
 describe('Score routes', ()=>{
     beforeEach(() => {
