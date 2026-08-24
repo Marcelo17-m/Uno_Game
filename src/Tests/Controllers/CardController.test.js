@@ -1,9 +1,17 @@
 import request from 'supertest';
 import app from '../../app.js';
-import cardService from '../../Logic/Services/CardService.js';
+import { cardService } from '../../container.js';
 import Result from '../../Logic/Monads/result.js';
 
-jest.mock('../../Logic/Services/CardService.js');
+jest.mock('../../container.js', () => ({
+    cardService: {
+        createCard: jest.fn(),
+        getAllCards: jest.fn(),
+        getCardById: jest.fn(),
+        updateCard: jest.fn(),
+        deleteCard: jest.fn()
+    }
+}));
 
 describe('Card routes',()=>{
     beforeEach(() => {
