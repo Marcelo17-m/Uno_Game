@@ -24,19 +24,19 @@ describe('GamePlayerRepository',()=>{
         await models.User.destroy({where:{},truncate: true});
     });
 
-    it('create() inserta la relación usuario-juego', async()=>{
+    test('create() inserta la relación usuario-juego', async()=>{
         const gamePlayer = await gamePlayerRepository.create({gameId:game.id, userId:alice.id, turnOrder:0});
         expect(gamePlayer.id).toBeDefined();
         expect(gamePlayer.gameId).toBe(game.id);
         expect(gamePlayer.userId).toBe(alice.id);
     });
 
-    it('create() uses turnOrder=0 if they dont pass it', async()=>{
+    test('create() uses turnOrder=0 if they dont pass it', async()=>{
         const gamePlayer = await gamePlayerRepository.create({ gameId: game.id, userId: alice.id });
         expect(gamePlayer.turnOrder).toBe(0);
     });
 
-    it('findByGameId() returns the users with the username, sort by turn', async()=> {
+    test('findByGameId() returns the users with the username, sort by turn', async()=> {
         await gamePlayerRepository.create({gameId:game.id, userId:bob.id, turnOrder:1});
         await gamePlayerRepository.create({gameId:game.id, userId:alice.id, turnOrder:0});
         const players = await gamePlayerRepository.findByGameId(game.id);
@@ -45,33 +45,41 @@ describe('GamePlayerRepository',()=>{
         expect(players[1].User.username).toBe('bob');
     });
 
-    it('findByGameAndUser() finds the exact row', async()=>{
+    test('findByGameAndUser() finds the exact row', async()=>{
         await gamePlayerRepository.create({ gameId:game.id, userId:alice.id, turnOrder:0});
         const found = await gamePlayerRepository.findByGameAndUser(game.id, alice.id);
         expect(found).not.toBeNull();
         expect(found.userId).toBe(alice.id);
     });
 
-    it('findByGameAndUser() returns null if the combination doesnt exists', async()=> {
+    test('findByGameAndUser() returns null if the combination doesnt exists', async()=> {
         expect(await gamePlayerRepository.findByGameAndUser(game.id, bob.id)).toBeNull();
     });
 
-    it('fails if the user is trying to join the same game twice',async()=> {
+    test('fails if the user is trying to join the same game twice',async()=> {
         await gamePlayerRepository.create({gameId:game.id, userId:alice.id, turnOrder:0});
         await expect(
             gamePlayerRepository.create({gameId:game.id, userId:alice.id, turnOrder:1})
         ).rejects.toThrow();
     });
 
-    it('update() modifes an existent row',async()=> {
+    test('update() modifes an existent row',async()=> {
         const created = await gamePlayerRepository.create({gameId:game.id, userId:alice.id, turnOrder:0});
         const updated = await gamePlayerRepository.update(created.id, {score:40});
         expect(updated.score).toBe(40);
     });
 
-    it('delete() eliminatios the relation and there is no row',async()=> {
+    test('update() returns null if the gamePlayer doesnt exists', async()=>{
+        expect(await gamePlayerRepository.update(999, {score:10})).toBeNull();
+    })
+
+    test('delete() eliminatios the relation and there is no row',async()=> {
         const created = await gamePlayerRepository.create({gameId:game.id, userId:alice.id, turnOrder:0});
         expect(await gamePlayerRepository.delete(created.id)).toBe(true);
         expect(await gamePlayerRepository.findByGameAndUser(game.id, alice.id)).toBeNull();
     });
+
+    test('delete() returns null if the gamePlayer doesnt exist', async()=>{
+        expect(await gamePlayerRepository.update(999, {score:10})).toBeNull();
+    })
 });
