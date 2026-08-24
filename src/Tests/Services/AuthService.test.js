@@ -1,20 +1,23 @@
-import authService from '../../Logic/Services/AuthService.js';
-import userRepository from '../../Data Access/Repositories/UserRepository.js';
-import * as authRules from '../../Logic/Validators/AuthValidatorRules.js';
-import { revoke } from '../../Middleware/tokenBlacklist.js';
-import bcrypt from 'bcrypt';
-import jwt from 'jsonwebtoken';
+import { createAuthService } from '../../Logic/Services/AuthService.js';
 import Result from '../../Logic/Monads/result.js';
 
-jest.mock('../../Data Access/Repositories/UserRepository.js');
-jest.mock('../../Logic/Validators/AuthValidatorRules.js');
-jest.mock('../../Middleware/tokenBlacklist.js');
-jest.mock('bcrypt');
-jest.mock('jsonwebtoken');
-
 describe('AuthService Unit Tests', () => {
+    let userRepository, authRules, hashProvider, tokenProvider, blacklist, config, authService;
+
     beforeEach(() => {
-        jest.clearAllMocks();
+        userRepository = { create: jest.fn() };
+        authRules = {
+            validateRegisterUser: jest.fn(),
+            validateLoginUser: jest.fn(),
+            validateLogoutUser: jest.fn(),
+            validateGetProfile: jest.fn(),
+        };
+        hashProvider = { hash: jest.fn(), compare: jest.fn() };
+        tokenProvider = { sign: jest.fn(), verify: jest.fn() };
+        blacklist = { revoke: jest.fn() };
+        config = { saltRounds: 10, jwtSecret: 'secret', jwtExpiresIn: '1h' };
+
+        authService = createAuthService({ userRepository, authRules, hashProvider, tokenProvider, blacklist, config });
     });
 
     describe('registerUser', () => {
@@ -32,15 +35,15 @@ describe('AuthService Unit Tests', () => {
         });
 
         test('should register the user if the validation is Ok', async()=> {
-            authRules.validateRegisterUser.mockResolvedValue(Result.Ok(true));
-            bcrypt.hash.mockResolvedValue('hashed_password');
+            authRules.validateRegisterUser.mockResolvedValue(Result.Ok(payload));
+            hashProvider.hash.mockResolvedValue('hashed_password');
             userRepository.create.mockResolvedValue({id: 1});
 
             const result = await authService.registerUser(payload);
 
             expect(result.isOk()).toBe(true);
             expect(result.value).toEqual({message:'User created successfully'});
-            expect(bcrypt.hash).toHaveBeenCalledWith('123', 10);
+            expect(hashProvider.hash).toHaveBeenCalledWith('123', 10);
             expect(userRepository.create).toHaveBeenCalledWith({
                 username: 'moni',
                 email: 'moni@example.com',
@@ -58,21 +61,18 @@ describe('AuthService Unit Tests', () => {
             const result = await authService.loginUser(payload);
 
             expect(result.isErr()).toBe(true);
-            expect(jwt.sign).not.toHaveBeenCalled();
+            expect(tokenProvider.sign).not.toHaveBeenCalled();
         });
 
         test('should generate and return a token if the validation is Ok', async () => {
             // El validador devuelve el usuario en el Result.Ok
             authRules.validateLoginUser.mockResolvedValue(Result.Ok({user:{id:1, username:'moni'}}));
-            jwt.sign.mockReturnValue('mocked.jwt.token');
-            process.env.JWT_SECRET = 'secret';
-            process.env.JWT_EXPIRES_IN = '1h';
-
+            tokenProvider.sign.mockReturnValue('mocked.jwt.token');
             const result = await authService.loginUser(payload);
 
             expect(result.isOk()).toBe(true);
             expect(result.value).toEqual({accessToken: 'mocked.jwt.token'});
-            expect(jwt.sign).toHaveBeenCalledWith(
+            expect(tokenProvider.sign).toHaveBeenCalledWith(
                 { sub:1, username:'moni'},
                 'secret',
                 { expiresIn:'1h'}
@@ -88,7 +88,7 @@ describe('AuthService Unit Tests', () => {
 
             expect(result.isOk()).toBe(true);
             expect(result.value).toEqual({message: 'User logged out successfully'});
-            expect(revoke).toHaveBeenCalledWith('fake-token');
+            expect(blacklist.revoke).toHaveBeenCalledWith('fake-token');
         });
 
         test('returns Err if the logout validation is Err', async () => {
@@ -97,7 +97,7 @@ describe('AuthService Unit Tests', () => {
             const result = await authService.logoutUser('invalid-token');
 
             expect(result.isErr()).toBe(true);
-            expect(revoke).not.toHaveBeenCalled();
+            expect(blacklist.revoke).not.toHaveBeenCalled();
         });
     });
 
@@ -112,5 +112,15 @@ describe('AuthService Unit Tests', () => {
             expect(result.isOk()).toBe(true);
             expect(result.value).toEqual({username:'moni',email:'moni@example.com'});
         });
+
+        test('returns Err  if the validation fails', async()=>{
+            authRules.validateGetProfile.mockResolvedValue(
+                Result.Err({statusCode:404, message:'User not found'})
+            );
+
+            const result = await authService.getProfile(999);
+            
+            expect(result.isErr()).toBe(true);
+        })
     });
 });
