@@ -1,22 +1,76 @@
-import gameService from '../../Logic/Services/GameService.js';
-import gameRepository from '../../Data Access/Repositories/GameRepository.js';
-import userRepository from '../../Data Access/Repositories/UserRepository.js';
-import gamePlayerRepository from '../../Data Access/Repositories/GameplayerRepository.js';
-import cardRepository from '../../Data Access/Repositories/CardRepository.js';
-import scoreRepository from '../../Data Access/Repositories/ScoreRepository.js';
-import * as gameRules from '../../Logic/Validators/GameValidatorRules.js';
-import Result from '../../Logic/Monads/result.js';
-
-jest.mock('../../Data Access/Repositories/GameRepository.js');
-jest.mock('../../Data Access/Repositories/UserRepository.js');
-jest.mock('../../Data Access/Repositories/GameplayerRepository.js');
-jest.mock('../../Data Access/Repositories/CardRepository.js');
-jest.mock('../../Data Access/Repositories/ScoreRepository.js');
-jest.mock('../../Logic/Validators/GameValidatorRules.js');
+import { createGameService } from "../../Logic/Services/GameService.js";
+import Result from "../../Logic/Monads/result.js";
 
 describe('GameService Unit Tests', () => {
+    let gameRepository, userRepository, gamePlayerRepository, 
+    cardRepository, scoreRepository, historyRepository, gameRules, helpers, gameService;
     beforeEach(() => {
-        jest.clearAllMocks();
+        gameRepository = {
+            create: jest.fn(),
+            findAll: jest.fn(),
+            update: jest.fn(),
+            delete: jest.fn(),
+        };
+
+        userRepository = {
+            findById: jest.fn(),
+        };
+
+        gamePlayerRepository = {
+            create: jest.fn(),
+            findByGameId: jest.fn(),
+            update: jest.fn(),
+            delete: jest.fn(),
+        };
+
+        cardRepository = {
+            bulkCreate: jest.fn(),
+            findTopDiscard: jest.fn(),
+            update: jest.fn(),
+            findPlayerHand: jest.fn(),
+            findNextInDeck: jest.fn(),
+        };
+
+        scoreRepository = {
+            create: jest.fn(),
+        };
+
+        historyRepository ={
+            create: jest.fn(),
+            findByGameId: jest.fn(),
+        }        
+
+        gameRules = {
+            validateCreateGame: jest.fn(),
+            validateGetGame: jest.fn(),
+            validateUpdateGame: jest.fn(),
+            validateDeleteGame: jest.fn(),
+            validateJoinGame: jest.fn(),
+            validateStartGame: jest.fn(),
+            validateLeaveGame: jest.fn(),
+            validateEndGame: jest.fn(),
+            validateGetGameState: jest.fn(),
+            validateGetGamePlayers: jest.fn(),
+            validateGetCurrentPlayer: jest.fn(),
+            validateGetTopCard: jest.fn(),
+            validateGetGameScores: jest.fn(),
+            validatePlayCard: jest.fn(),
+            validateDrawCard: jest.fn(),
+            validateSayUno: jest.fn(),
+            validateCatchUno: jest.fn(),
+            validateGetGameHistory: jest.fn(),
+            validateGetOwnHand: jest.fn(),
+            validateGetGameStateDetail: jest.fn(), 
+        };
+
+        helpers ={
+            generateAndShuffleDeck: jest.fn(),
+            distributeCardsRecursively: jest.fn(),
+            calculateHandScore: jest.fn(),
+        }
+        
+        gameService = createGameService({gameRepository, userRepository, gamePlayerRepository, 
+            cardRepository, scoreRepository, historyRepository, gameRules, helpers});
     });
 
     describe('createGame', () => {
@@ -57,11 +111,17 @@ describe('GameService Unit Tests', () => {
             // El validador en startGame expone el array de players
             gameRules.validateStartGame.mockResolvedValue(Result.Ok({ players: [{ userId: 10}, { userId: 20}]}));
             
+            helpers.generateAndShuffleDeck.mockReturnValue([
+                {type:'number', color:'red', value:'5'},
+                {type:'number', color:'blue', value:'2'}
+            ]);
+            helpers.distributeCardsRecursively.mockReturnValue(0);
+
             const result = await gameService.startGame({ gameId: 1, userId: 10});
             
             expect(result.isOk()).toBe(true);
             // Verifica que setea a in_progress y asigna al playerId = 10
-            expect(gameRepository.update).toHaveBeenCalledWith(1, { state: 'in_progress', currentPlayerId: 10});
+            expect(gameRepository.update).toHaveBeenCalledWith(1, expect.objectContaining({ state: 'in_progress', currentPlayerId: 10}));
         });
     });
 
@@ -207,4 +267,135 @@ describe('GameService Unit Tests', () => {
             expect(result.isOk()).toBe(true);
         });
     });
+
+    describe('Game Detail Queries (getGameHistory, getOwnHand, getGameStateDetail)', () => {
+        test('getGameHistory maps history arrays correctly', async () => {
+            gameRules.validateGetGameHistory.mockResolvedValue(Result.Ok(true));
+            historyRepository.findByGameId.mockResolvedValue([
+                {player:{username:'alice'}, action:'Played red 5'}
+            ]);
+
+            const result = await gameService.getGameHistory(1);
+            expect(result.isOk()).toBe(true);
+            expect(result.value.history[0]).toEqual({player:'alice',action:'Played red 5'});
+        });
+        test('getOwnHand maps the current hand correctly', async () => {
+            gameRules.validateGetOwnHand.mockResolvedValue(Result.Ok(true));
+            cardRepository.findPlayerHand.mockResolvedValue([
+                {color:'green',value:'reverse'}
+            ]);
+
+            const result = await gameService.getOwnHand({gameId:1, userId:1});
+            expect(result.isOk()).toBe(true);
+            expect(result.value.hand).toEqual(['green reverse']);
+        });
+        test('getGameStateDetail returns detailed state parsing actual hand vs rival card counts', async () => {
+            gameRules.validateGetGameStateDetail.mockResolvedValue(Result.Ok({game:{currentPlayerId:1}}));
+            gamePlayerRepository.findByGameId.mockResolvedValue([
+                {userId:1, User:{username:'moni'}},
+                {userId:2, User:{username:'marce'}}
+            ]);
+            cardRepository.findTopDiscard.mockResolvedValue({color:'yellow', value:'skip'});
+            historyRepository.findByGameId.mockResolvedValue([]);
+            userRepository.findById.mockResolvedValue({username:'moni'});
+
+            // dinamic simulation: returns the real cards to moni and sinulated array for marce
+            cardRepository.findPlayerHand.mockImplementation((gameId, uId) => {
+                if (uId === 1) return Promise.resolve([{color:'red', value:'2'}, {color:'blue',value:'4' }]);
+                if (uId === 2) return Promise.resolve([{},{},{}]);
+            });
+
+            const result = await gameService.getGameStateDetail({gameId:1, userId:1});
+            
+            expect(result.isOk()).toBe(true);
+            expect(result.value.topCard).toBe('yellow skip');
+            expect(result.value.currentPlayer).toBe('moni');
+            expect(result.value.hands.moni).toEqual(['red 2', 'blue 4']);
+            expect(result.value.hands.marce).toEqual({cardCount: 3 });
+        });
+    });
+    describe('In-Play Actions (playCard, drawCard, sayUno, catchUno', ()=>{
+        test('playCard plays a card successfully, updateds history and passes the turn', async ()=>{
+            const mockGame = {id:1, direction:1, currentPlayerId:1};
+            const mockCard = {id:10, type:'number', color: 'red', value:'5'};
+            gameRules.validatePlayCard.mockResolvedValue(Result.Ok({ game: mockGame, playedCard: mockCard }));
+
+            gamePlayerRepository.findByGameId.mockResolvedValue([
+                {id:100, userId:1, turnOrder:0, score:0},
+                {id:101, userId:2, turnOrder:1, score:0}
+            ]);
+            helpers.calculateHandScore.mockReturnValue(5);
+            cardRepository.findPlayerHand.mockResolvedValue([{id:11}]);
+
+            const result = await gameService.playCard({ gameId: 1, userId: 1, cardString: 'red 5', chosenColor: null });
+            
+            expect(result.isOk()).toBe(true);
+            expect(cardRepository.update).toHaveBeenCalledWith(10, expect.objectContaining({ location: 'discard' }));
+            expect(historyRepository.create).toHaveBeenCalledWith(expect.objectContaining({ action: 'Played red 5' }));
+            expect(gamePlayerRepository.update).toHaveBeenCalledWith(100, { saidUno: false, score: 5 });
+            expect(gameRepository.update).toHaveBeenCalledWith(1, expect.objectContaining({ currentPlayerId: 2 }));
+        });
+
+        test('playCard finishes the game if hand becomes empty', async()=>{
+            const mockGame = {id: 1, direction:1, currentPlayerId:1};
+            const mockCard = {id:10, type:'number', color: 'red', value:'5'};
+            gameRules.validatePlayCard.mockResolvedValue(Result.Ok({ game: mockGame, playedCard: mockCard }));
+
+            gamePlayerRepository.findByGameId.mockResolvedValue([
+                {id:100, userId:1, turnOrder:0, score:0, User:{username:'moni'}},
+                {id:101, userId:2, turnOrder:1, score:20, User:{username:'bob'}}
+            ]);
+            helpers.calculateHandScore.mockReturnValue(5);
+            cardRepository.findPlayerHand.mockResolvedValue([]);
+
+            const result = await gameService.playCard({gameId:1, userId:1, cardString:'red 5', chosenColor:null});
+
+            expect(result.isOk()).toBe(true);
+            expect(result.value.message).toContain('moni has won');
+            expect(scoreRepository.create).toHaveBeenCalledTimes(2);
+            expect(gameRepository.update).toHaveBeenCalledWith(1, expect.objectContaining({state:'finished', currentPlayerId:null}));
+        });
+
+        test('drawCard updates card location and correctly calculates next turn', async () => {
+            gameRules.validateDrawCard.mockResolvedValue(Result.Ok({ 
+                deckCard:{id:20, color:'blue', value:'7'}, 
+                game:{direction:1}, 
+                gamePlayer:{ id:100} 
+            }));
+            
+            gamePlayerRepository.findByGameId.mockResolvedValue([
+                {id:100, userId:1, turnOrder:0},
+                {id:101, userId:2, turnOrder:1}
+            ]);
+
+            const result = await gameService.drawCard({gameId:1, userId:1});
+
+            expect(result.isOk()).toBe(true);
+            expect(cardRepository.update).toHaveBeenCalledWith(20, expect.objectContaining({location:'hand', ownerId: 1}));
+            expect(gamePlayerRepository.update).toHaveBeenCalledWith(100,{saidUno:false});
+            expect(gameRepository.update).toHaveBeenCalledWith(1, {currentPlayerId:2});
+        });
+
+        test('sayUno sets the flag and creates history record', async()=>{
+            gameRules.validateSayUno.mockResolvedValue(Result.Ok({gamePlayer: {id: 100}}));
+
+            const result = await gameService.sayUno({gameId:1, userId:1});
+
+            expect(result.isOk()).toBe(true);
+            expect(gamePlayerRepository.update).toHaveBeenCalledWith(100, {saidUno:true});
+            expect(historyRepository.create).toHaveBeenCalledWith(expect.objectContaining({action:'Said UNO'}));
+        });
+        test('catchUno penalizes target user with 2 cards', async () => {
+            gameRules.validateCatchUno.mockResolvedValue(Result.Ok({targetGamePlayer:{id:101}}));
+            cardRepository.findNextInDeck.mockResolvedValue([{id:30}, {id:31}]);
+            userRepository.findById.mockResolvedValue({username:'bob'});
+            
+            const result = await gameService.catchUno({gameId:1, userId:1, targetUserId:2});
+            
+            expect(result.isOk()).toBe(true);
+            expect(cardRepository.update).toHaveBeenCalledWith(30, expect.objectContaining({location:'hand', ownerId:2}));
+            expect(cardRepository.update).toHaveBeenCalledWith(31, expect.objectContaining({location:'hand', ownerId:2}));
+            expect(gamePlayerRepository.update).toHaveBeenCalledWith(101, {saidUno:false});
+        });
+    })
 });
