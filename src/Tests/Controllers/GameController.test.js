@@ -1,11 +1,35 @@
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
 import app from '../../app.js';
-import gameService from '../../Logic/Services/GameService.js';
+import { gameService } from '../../container.js';
 import Result from '../../Logic/Monads/result.js';
 
 // Mockeamos el servicio para no tocar la base de datos real
-jest.mock('../../Logic/Services/GameService.js');
+jest.mock('../../container.js', () => ({
+    gameService: {
+        createGame: jest.fn(),
+        getAllGames: jest.fn(),
+        getGameById: jest.fn(),
+        updateGame: jest.fn(),
+        deleteGame: jest.fn(),
+        joinGame: jest.fn(),
+        startGame: jest.fn(),
+        leaveGame: jest.fn(),
+        endGame: jest.fn(),
+        getGameState: jest.fn(),
+        getGamePlayers: jest.fn(),
+        getCurrentPlayer: jest.fn(),
+        getTopCard: jest.fn(),
+        getGameScores: jest.fn(),
+        playCard: jest.fn(),
+        drawCard: jest.fn(),
+        sayUno: jest.fn(),
+        catchUno: jest.fn(),
+        getOwnHand: jest.fn(),
+        getGameHistory: jest.fn(),
+        getGameStateDetail: jest.fn()
+    }
+}));
 
 // Helper para generar tokens en las pruebas
 const tokenFor =(userId, username = 'alice')=>
@@ -251,6 +275,218 @@ describe('GameController Tests',()=>{
 
             expect(response.status).toBe(404);
             expect(response.body).toEqual({ error: 'Game not found' }); // Asumiendo que handleResult mapea 'message' a 'error' en status >= 400
+        });
+    });
+
+    describe('POST /api/games/play-card', ()=>{
+        test('200 plays a normal card', async()=>{
+            gameService.playCard.mockResolvedValue(Result.Ok({ message: 'Card played successfully', nextPlayerTurn: 2 }));
+
+            const response = await request(app).post('/api/games/play-card')
+                .send({game_id:5, card:'red 7', access_token: tokenFor(1)});
+
+            expect(response.status).toBe(200);
+            expect(response.body).toEqual({message:'Card played successfully', nextPlayerTurn:2});
+            expect(gameService.playCard).toHaveBeenCalledWith({
+                gameId:5,
+                userId:1,
+                cardString:'red 7',
+                chosenColor:undefined,
+            });
+        });
+
+        test('200 plays a wild card with chose_color', async()=>{
+            gameService.playCard.mockResolvedValue(Result.Ok({ message: 'Card played successfully', nextPlayerTurn: 3 }));
+
+            const response = await request(app).post('/api/games/play-card')
+                .send({game_id:5,card:'wild_draw_four', chosen_color:'blue', access_token: tokenFor(1) });
+
+            expect(response.status).toBe(200);
+            expect(gameService.playCard).toHaveBeenCalledWith({
+                gameId:5,
+                userId:1,
+                cardString:'wild_draw_four',
+                chosenColor: 'blue',
+            });
+        });
+
+        test('400 when the move is invalid', async()=>{
+            gameService.playCard.mockResolvedValue(
+                Result.Err({ statusCode: 400, message: 'Invalid card. Please play a card that matches the top card on the discard pile' })
+            );
+
+            const response = await request(app).post('/api/games/play-card')
+                .send({game_id:5,card:'blue 3', access_token: tokenFor(1)});
+
+            expect(response.status).toBe(400);
+        });
+
+        test('403 when its not your turn', async()=>{
+            gameService.playCard.mockResolvedValue(Result.Err({ statusCode: 403, message: 'It is not your turn to play.' }));
+
+            const response = await request(app).post('/api/games/play-card')
+                .send({game_id:5,card:'red 7', access_token: tokenFor(2)});
+
+            expect(response.status).toBe(403);
+        });
+    });
+
+    describe('POST /api/games/draw-card', ()=>{
+        test('200 draws a card successfully', async()=>{
+            gameService.drawCard.mockResolvedValue(
+                Result.Ok({ message: 'Card drawn successfully', cardDrawn: 'green reverse', nextPlayerTurn: 2 }));
+            
+            const response = await request(app).post('/api/games/draw-card')
+                .send({game_id:5,access_token:tokenFor(1)});
+
+            expect(response.status).toBe(200);
+            expect(response.body.cardDrawn).toBe('green reverse');
+            expect(gameService.drawCard).toHaveBeenCalledWith({gameId:5, userId:1});
+        });
+
+        test('400 when the player has a playable card and must play instead', async()=>{
+            gameService.drawCard.mockResolvedValue(
+                Result.Err({statusCode:400,message:'You have a playable card, you must play it instead of drawing'})
+            );
+
+            const response = await request(app).post('/api/games/draw-card')
+                .send({game_id:5, access_token: tokenFor(1)});
+
+            expect(response.status).toBe(400);
+        });
+    });
+
+    describe('POST /api/games/say-uno', ()=>{
+        test('200 says UNO successfully', async()=>{
+            gameService.sayUno.mockResolvedValue(Result.Ok({message: 'Player Said UNOOOO successfully'}));
+
+            const response = await request(app).post('/api/games/say-uno')
+                .send({game_id:5,access_token:tokenFor(1)});
+
+            expect(response.status).toBe(200);
+            expect(gameService.sayUno).toHaveBeenCalledWith({gameId:5, userId:1});
+        });
+
+        test('400 when player doesnt have exactly one card', async()=>{
+            gameService.sayUno.mockResolvedValue(
+                Result.Err({ statusCode: 400, message: 'You dont have exactly one card in your hand cheater!' })
+            );
+
+            const response = await request(app).post('/api/games/say-uno')
+                .send({game_id:5,access_token:tokenFor(1)});
+
+            expect(response.status).toBe(400);
+        });
+    });
+
+    describe('POST /api/games/catch-uno', ()=>{
+        test('200 catches a player who didnt say UNO', async()=>{
+            gameService.catchUno.mockResolvedValue(
+                Result.Ok({ message: 'Player was caught without saying UNO and drew 2 penalty cards' })
+            );
+
+            const response = await request(app).post('/api/games/catch-uno')
+                .send({game_id:5, target_user_id:2,access_token:tokenFor(1)});
+
+            expect(response.status).toBe(200);
+            expect(gameService.catchUno).toHaveBeenCalledWith({gameId:5, userId:1, targetUserId:2});
+        });
+
+        test('400 when trying to catch yourself', async()=>{
+            gameService.catchUno.mockResolvedValue(
+                Result.Err({ statusCode: 400, message: 'You cant snitch yourself for not saying uno bro' })
+            );
+
+            const response = await request(app).post('/api/games/catch-uno')
+                .send({game_id:5, target_user_id:1,access_token:tokenFor(1)});
+
+            expect(response.status).toBe(400);
+        });
+    });
+
+    describe('POST /api/games/hand', ()=>{
+        test('200 returns your own hand', async()=>{
+            gameService.getOwnHand.mockResolvedValue(Result.Ok({ hand: ['red 3', 'blue skip', 'wild'] }));
+
+            const response = await request(app).post('/api/games/hand')
+                .send({game_id:5,access_token:tokenFor(1)});
+
+            expect(response.status).toBe(200);
+            expect(response.body.hand).toEqual(['red 3', 'blue skip', 'wild']);
+            expect(gameService.getOwnHand).toHaveBeenCalledWith({ gameId: 5, userId: 1 });
+        });
+        
+        test('400 when the user is not part of the game', async()=>{
+            gameService.getOwnHand.mockResolvedValue(
+                Result.Err({statusCode:400, message: 'You are not part of this game'})
+            );
+
+            const response = await request(app)
+                .post('/api/games/hand')
+                .send({ game_id: 5, access_token: tokenFor(99) });
+
+            expect(response.status).toBe(400);
+        });
+    });
+
+    describe('POST /api/games/history', ()=>{
+        test('200 returns the game history', async()=>{
+            gameService.getGameHistory.mockResolvedValue(Result.Ok({
+                history:[
+                    {player:'moni', action:'Played red 5'},
+                    {player:'marce', action:'Drew a card'},
+                ],
+            }));
+
+            const response = await request(app).post('/api/games/history')
+                .send({game_id:5, access_token: tokenFor(1)});
+            
+            expect(response.status).toBe(200);
+            expect(response.body.history).toHaveLength(2);
+            expect(gameService.getGameHistory).toHaveBeenCalledWith(5);
+        });
+
+        test('404 when the game does not exists', async()=>{
+            gameService.getGameHistory.mockResolvedValue(Result.Err({ statusCode: 404, message: 'Game not found' }));
+
+
+            const response = await request(app).post('/api/games/history')
+                .send({game_id:999, access_token: tokenFor(1)});
+
+            expect(response.status).toBe(404);
+        });
+    });
+
+    describe('POST /api/games/state-detail', ()=>{
+        test('200 returns detailed state, own hand reveleade and rivals hidden', async()=>{
+            gameService.getGameStateDetail.mockResolvedValue(Result.Ok({
+                currentPlayer: 'alice',
+                topCard: 'green 7',
+                hands: {
+                    alice: ['red 3', 'blue skip', 'green 7'],
+                    bob: { cardCount: 5 },
+                },
+                turnHistory: [{ player: 'alice', action: 'Played green 7' }],
+            }));
+
+            const response = await request(app).post('/api/games/state-detail')
+                .send({game_id:5,access_token:tokenFor(1)});
+
+            expect(response.status).toBe(200);
+            expect(response.body.hands.alice).toEqual(['red 3', 'blue skip', 'green 7']);
+            expect(response.body.hands.bob).toEqual({ cardCount: 5 });
+            expect(gameService.getGameStateDetail).toHaveBeenCalledWith({ gameId: 5, userId: 1 });
+        });
+
+        test('400 when the user is not part of the game', async()=>{
+            gameService.getGameStateDetail.mockResolvedValue(
+                Result.Err({ statusCode: 400, message: 'You are not part of this game' })
+            );
+
+            const response = await request(app).post('/api/games/state-detail')
+                .send({game_id:5, access_token:tokenFor(99)});
+
+            expect(response.status).toBe(400);
         });
     });
 });
