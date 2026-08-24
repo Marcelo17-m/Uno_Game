@@ -1,10 +1,17 @@
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
 import app from '../../app.js';
-import authService from '../../Logic/Services/AuthService.js';
+import { authService } from '../../container.js';
 import Result from '../../Logic/Monads/result.js';
 
-jest.mock('../../Logic/Services/AuthService.js');
+jest.mock('../../container.js', () => ({
+    authService: {
+        registerUser: jest.fn(),
+        loginUser: jest.fn(),
+        logoutUser: jest.fn(),
+        getProfile: jest.fn()
+    }
+}));
 
 describe('Auth routes', () => {
     beforeEach(() => {
