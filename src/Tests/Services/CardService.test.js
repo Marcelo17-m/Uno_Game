@@ -1,14 +1,26 @@
-import cardService from '../../Logic/Services/CardService.js';
-import cardRepository from '../../Data Access/Repositories/CardRepository.js';
-import * as cardRules from '../../Logic/Validators/CardValidatorRules.js';
+import { createCardService } from '../../Logic/Services/CardService.js';
 import Result from '../../Logic/Monads/result.js';
 
-jest.mock('../../Data Access/Repositories/CardRepository.js');
-jest.mock('../../Logic/Validators/CardValidatorRules.js');
-
 describe('CardService Unit Tests', () => {
+    let cardRepository, cardRules, cardService;
+
     beforeEach(() => {
-        jest.clearAllMocks();
+        cardRepository = {
+            create: jest.fn(),
+            findAll: jest.fn(),
+            findByGameId: jest.fn(),
+            update: jest.fn(),
+            delete: jest.fn()
+        };
+        
+        cardRules = {
+            validateCreateCard: jest.fn(),
+            validateGetCard: jest.fn(),
+            validateUpdateCard: jest.fn(),
+            validateDeleteCard: jest.fn(),
+        };
+
+        cardService = createCardService({cardRepository, cardRules});
     });
 
     describe('createCard', () => {
