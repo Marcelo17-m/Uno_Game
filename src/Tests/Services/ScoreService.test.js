@@ -1,14 +1,26 @@
-import scoreService from '../../Logic/Services/ScoreService.js';
-import scoreRepository from '../../Data Access/Repositories/ScoreRepository.js';
-import * as scoreRules from '../../Logic/Validators/ScoreValidationRules.js';
+import { createScoreService } from "../../Logic/Services/ScoreService.js";
 import Result from '../../Logic/Monads/result.js';
 
-jest.mock('../../Data Access/Repositories/ScoreRepository.js');
-jest.mock('../../Logic/Validators/ScoreValidationRules.js');
-
 describe('ScoreService Unit Tests', ()=>{
+    let scoreRepository, scoreRules, scoreService;
+
     beforeEach(() => {
-        jest.clearAllMocks();
+        scoreRepository = {
+            create: jest.fn(),
+            findAll: jest.fn(),
+            findByPlayerId: jest.fn(),
+            update: jest.fn(),
+            delete: jest.fn()
+        };
+        
+        scoreRules = {
+            validateCreateScore: jest.fn(),
+            validateGetScore: jest.fn(),
+            validateUpdateScore: jest.fn(),
+            validateDeleteScore: jest.fn(),
+        };
+
+        scoreService = createScoreService({scoreRepository, scoreRules});
     });
 
     describe('createScore', ()=>{
@@ -76,6 +88,15 @@ describe('ScoreService Unit Tests', ()=>{
             expect(result.value).toEqual({id:1, score:200});
             expect(scoreRepository.update).toHaveBeenCalledWith(1,{score:200});
         });
+
+        test('returns Err if validation fails', async () => {
+            scoreRules.validateUpdateScore.mockResolvedValue(Result.Err({statusCode: 400}));
+            
+            const result = await scoreService.updateScore(1, { score: 200 });
+            
+            expect(result.isErr()).toBe(true);
+            expect(scoreRepository.update).not.toHaveBeenCalled();
+        });
     });
 
     describe('deleteScore', ()=>{
@@ -89,5 +110,14 @@ describe('ScoreService Unit Tests', ()=>{
             expect(result.value).toBe(true);
             expect(scoreRepository.delete).toHaveBeenCalledWith(1);
         });
+
+        test('returns Err if validation fails', async()=>{
+            scoreRules.validateDeleteScore.mockResolvedValue(Result.Err({statusCode:404}));
+            
+            const result = await scoreService.deleteScore(1);
+
+            expect(result.isErr()).toBe(true);
+            expect(scoreRepository.delete).not.toHaveBeenCalled();
+        })
     });
 });
