@@ -6,6 +6,7 @@ import scoreRepository from './Data Access/Repositories/ScoreRepository.js';
 import cardRepository from './/Data Access/Repositories/CardRepository.js';
 import gamePlayerRepository from './Data Access/Repositories/GameplayerRepository.js';
 import historyRepository from './Data Access/Repositories/HistoryRepository.js';
+import apiStatsRepository from './Data Access/Repositories/ApiStatsRepository.js';
 import { revoke } from './Middleware/tokenBlacklist.js';
 import { createAuthValidator } from './Logic/Validators/AuthValidator.js';
 import { createAuthRules } from './Logic/Validators/AuthValidatorRules.js';
@@ -24,6 +25,7 @@ import { distributeCardsRecursively } from './Helpers/distributionHelper.js';
 import { findCardInHand } from './Helpers/cardFinder.js';
 import { isValidMove } from './Helpers/cardRules.js';
 import { calculateHandScore } from './Helpers/scoreHelper.js';
+import { createStatsService } from './Logic/Services/StatsService.js';
 
 const hashProvider = {
     hash: (plain, rounds) => bcrypt.hash(plain, rounds),
@@ -90,6 +92,10 @@ export const gameService = createGameService({
     historyRepository,
     gameRules,
     helpers: { generateAndShuffleDeck, distributeCardsRecursively, calculateHandScore }
+});
+
+export const statsApiService = createStatsService({
+    apiStatsRepository
 });
 
 
