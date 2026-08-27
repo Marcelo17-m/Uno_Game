@@ -6,6 +6,7 @@ import scoreModel from './Score.js';
 import userModel from './User.js';
 import gamePlayerModel from './Gameplayer.js';
 import historyModel from './History.js';
+import apiStatsModel from './ApiStats.js';
 
 const createModels = (sequelize) => {
     const models = {};
@@ -16,6 +17,7 @@ const createModels = (sequelize) => {
     models.User = userModel(sequelize, DataTypes);
     models.GamePlayer = gamePlayerModel(sequelize, DataTypes);
     models.History = historyModel(sequelize, DataTypes);
+    models.ApiStats = apiStatsModel(sequelize, DataTypes);
 
     models.sequelize = sequelize;
 
@@ -30,6 +32,6 @@ const createModels = (sequelize) => {
 
 const models = createModels(sequelize);
 
-export const {Game, Card, Score, User, GamePlayer, History} = models;
+export const {Game, Card, Score, User, GamePlayer, History, ApiStats} = models;
 
 export default models;
