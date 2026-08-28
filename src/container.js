@@ -26,6 +26,7 @@ import { findCardInHand } from './Helpers/cardFinder.js';
 import { isValidMove } from './Helpers/cardRules.js';
 import { calculateHandScore } from './Helpers/scoreHelper.js';
 import { createStatsService } from './Logic/Services/StatsService.js';
+import _ from 'lodash';
 
 const hashProvider = {
     hash: (plain, rounds) => bcrypt.hash(plain, rounds),
@@ -95,7 +96,8 @@ export const gameService = createGameService({
 });
 
 export const statsApiService = createStatsService({
-    apiStatsRepository
+    apiStatsRepository,
+    _
 });
 
 
