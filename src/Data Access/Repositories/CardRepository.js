@@ -66,6 +66,13 @@ class CardRepository {
         await card.destroy();
         return true;
     }
+
+    async findDiscardPile(gameId) {
+        return Card.findAll({
+            where: { gameId, location: 'discard' },
+            order: [['playedAt', 'DESC']],
+        });
+    }
 }
 
 export default new CardRepository();
