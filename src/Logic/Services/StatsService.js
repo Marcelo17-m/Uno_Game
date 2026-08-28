@@ -1,11 +1,4 @@
-export const createStatsService = ({apiStatsRepository}) => {
-    const groupBy = (array, keyFn) =>
-        array.reduce((groups, item) => {
-            const key = keyFn(item);
-            (groups[key]??= []).push(item);
-            return groups;
-        }, {});
-    
+export const createStatsService = ({apiStatsRepository, _}) => {
     const getRequestStats = async ()=>{
         const logs = await apiStatsRepository.findAll();
         const total_request = logs.length;
@@ -21,7 +14,7 @@ export const createStatsService = ({apiStatsRepository}) => {
 
     const getResponseTimeStats = async ()=>{
         const logs = await apiStatsRepository.findAll();
-        const grouped = groupBy(logs, (log) => log.endpointAccess);
+        const grouped = _.groupBy(logs, (log) => log.endpointAccess);
 
         return Object.fromEntries(
             Object.entries(grouped).map(([endpoint, entries]) => {
@@ -47,7 +40,7 @@ export const createStatsService = ({apiStatsRepository}) => {
         //if there are no logs there is no popular to return
         if (logs.length === 0) return {most_popular: null, request_count:0};
 
-        const grouped = groupBy(logs, (log) => log.endpointAccess);
+        const grouped = _.groupBy(logs, (log) => log.endpointAccess);
 
         const [most_popular, request_count] = Object.entries(grouped)
             .map(([endpoint, entries]) => [endpoint, entries.length])
