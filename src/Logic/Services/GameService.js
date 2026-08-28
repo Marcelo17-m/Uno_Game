@@ -246,6 +246,7 @@ export const createGameService = ({
         }
         //who draws the cards is always the same person in the new direction no matter what
         if (drawCount > 0){
+            await ensureDeckHasEnoughCards({ gameId, neededCount: drawCount, triggeredByUserId: userId });
             const drawnCards = await cardRepository.findNextInDeck(gameId, drawCount);
             for (const card of drawnCards){
                 await cardRepository.update(card.id, { location: 'hand', ownerId: skippedPlayerId });
@@ -286,7 +287,9 @@ export const createGameService = ({
         const result = await gameRules.validateDrawCard({ gameId, userId });
         if (result.isErr()) return result;
 
-        const {deckCard, game} = result.value;
+        const {game} = result.value;
+
+        await ensureDeckHasEnoughCards({gameId, neededCount:1, triggeredByUserId:userId});
 
         await cardRepository.update(deckCard.id, {
             location: 'hand',
@@ -330,6 +333,7 @@ export const createGameService = ({
 
         const {targetGamePlayer} = result.value;
 
+        await ensureDeckHasEnoughCards({ gameId, neededCount: 2, triggeredByUserId: userId });
         const penaltyCards = await cardRepository.findNextInDeck(gameId, 2);
         for (const card of penaltyCards){
             await cardRepository.update(card.id, {location: 'hand', ownerId: targetUserId});
@@ -370,6 +374,26 @@ export const createGameService = ({
         await historyRepository.create({ gameId, playerId: winnerUserId, action: 'WON THE GAMEE!!!'}); 
         return { message: `${winnerUsername} has won the game!`, scores };
     }
+
+    const ensureDeckHasEnoughCards = async ({gameId, neededCount, triggeredByUserId}) =>{
+        const currentDeckCards = await cardRepository.findNextInDeck(gameId, neededCount);
+        if (currentDeckCards.length >= neededCount) return;
+
+        const discardPile = await cardRepository.findDiscardPile(gameId);
+        const [, ...restOfDiscard] = discardPile; //everything except the topcard
+
+        for (const card of restOfDiscard){
+            await cardRepository.update(card.id, {location: 'deck', ownerId: null, playedAt: null});
+        }
+
+        if (restOfDiscard.length > 0){
+            await historyRepository.create({
+                gameId,
+                playerId: triggeredByUserId,
+                action: `Deck ran out, reshuffled ${restOfDiscard.length}cards from the discard pile`,
+            });
+        }
+    };
 
     const getGameHistory = async (gameId) => {
         const result = await gameRules.validateGetGameHistory({id: gameId});
