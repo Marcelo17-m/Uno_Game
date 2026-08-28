@@ -162,11 +162,20 @@ export const createGameValidator = ({ gameRepository, userRepository, gamePlayer
     };
 
     const validateDeckHasCards = async (data) => {
-        const deckCards = await cardRepository.findNextInDeck(data.gameId);
-        if(deckCards.length === 0){
-            return Result.Err({ statusCode: 400, message: 'There are no cards left in the deck' });
+        const deckCards = await cardRepository.findNextInDeck(data.gameId, 1);
+        if (deckCards.length > 0) {
+            return Result.Ok(data);
         }
-        return Result.Ok({ ...data, deckCard: deckCards[0] });
+
+        const discardPile = await cardRepository.findDiscardPile(data.gameId);
+        if (discardPile.length <= 1) {
+            return Result.Err({
+                statusCode: 400,
+                message: 'There are no cards left to draw, not even after reshuffling the discard pile'
+            });
+        }
+
+        return Result.Ok(data);
     };
 
     const validateChosenColorIfWild = async (data) =>{
@@ -231,7 +240,7 @@ export const createGameValidator = ({ gameRepository, userRepository, gamePlayer
             return Result.Err({ statusCode: 400, message: 'target already said UNO, cant be penalized' });
         }
         return Result.Ok(data);
-    }
+    };
  
     return {
         validateIdProvided, validateGameExists, validateStateValidIfProvided,
