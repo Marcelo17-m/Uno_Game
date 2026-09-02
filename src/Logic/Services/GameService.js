@@ -5,6 +5,13 @@
 export const createGameService = ({ 
     gameRepository, userRepository, gamePlayerRepository, 
     cardRepository, scoreRepository, historyRepository, gameRules, helpers }) => {
+
+    const formatCard = (card, currentColor = null) => {
+        if (!card) return null;
+
+        const displayColor = card.type === 'wild' ? currentColor : card.color;
+        return `${displayColor ? displayColor + ' ' : ''}${card.value}`;
+    };
         
     const createGame = async ({name, rules, creatorId}) => {
         const result = await gameRules.validateCreateGame({name, rules, creatorId});
@@ -164,7 +171,7 @@ export const createGameService = ({
             return result.map(() => ({ game_id: game.id, top_card: null }));
         }
 
-        return result.map(()=> ({game_id: game.id, top_card: `${topCard.color} ${topCard.value}` }));
+        return result.map(()=> ({game_id: game.id, top_card: formatCard(topCard, game.currentColor) }));
     };
 
     const getGameScores = async (gameId) => {
@@ -449,7 +456,7 @@ export const createGameService = ({
         }
         return result.map(() => ({
         currentPlayer: currentPlayerUser?.username ?? null,
-        topCard: topCard ? `${topCard.color ? topCard.color + ' ' : ''}${topCard.value}` : null,
+        topCard: formatCard(topCard, game.currentColor),
         hands,
         turnHistory: historyEntries.map((entry) => ({
             player: entry.player.username,
