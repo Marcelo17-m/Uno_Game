@@ -290,6 +290,7 @@ export const createGameService = ({
         const {game} = result.value;
 
         await ensureDeckHasEnoughCards({gameId, neededCount:1, triggeredByUserId:userId});
+        const [deckCard] = await cardRepository.findNextInDeck(gameId,1);
 
         await cardRepository.update(deckCard.id, {
             location: 'hand',
@@ -441,9 +442,9 @@ export const createGameService = ({
                     (card) => `${card.color ? card.color + ' ' : ''}${card.value}`
                 );
             } else {
-                //to the rivals only the amount of cards
+                //to the rivals only the amount of cards and their user ID for catching UNO
                 const rivalHand = await cardRepository.findPlayerHand(gameId, gp.userId);
-                hands[gp.User.username] = {cardCount: rivalHand.length};
+                hands[gp.User.username] = {cardCount: rivalHand.length, userId: gp.userId};
             }
         }
         return result.map(() => ({
