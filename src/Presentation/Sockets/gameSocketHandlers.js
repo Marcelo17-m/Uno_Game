@@ -61,6 +61,11 @@ export const registerGameSocketHandlers = (io) =>{
                 gameId: game_id, userId: socket.user.id, cardString:card, chosenColor:chosen_color,
             });
             if (!emitResult(socket, 'play-card', result)) return;
+
+            if (result.value.scores) {
+                io.to(`game-${game_id}`).emit('game-ended', result.value);
+            }
+
             await broadcastGameState(io, game_id);
         }));
 
