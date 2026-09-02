@@ -290,12 +290,16 @@ describe('GameService Unit Tests', () => {
             expect(result.value.hand).toEqual(['green reverse']);
         });
         test('getGameStateDetail returns detailed state parsing actual hand vs rival card counts', async () => {
-            gameRules.validateGetGameStateDetail.mockResolvedValue(Result.Ok({game:{currentPlayerId:1}}));
+            gameRules.validateGetGameStateDetail.mockResolvedValue(Result.Ok({
+                game:{currentPlayerId:1, currentColor:'green'}
+            }));
             gamePlayerRepository.findByGameId.mockResolvedValue([
                 {userId:1, User:{username:'moni'}},
                 {userId:2, User:{username:'marce'}}
             ]);
-            cardRepository.findTopDiscard.mockResolvedValue({color:'yellow', value:'skip'});
+            cardRepository.findTopDiscard.mockResolvedValue({
+                color:null, type:'wild', value:'wild_draw_four'
+            });
             historyRepository.findByGameId.mockResolvedValue([]);
             userRepository.findById.mockResolvedValue({username:'moni'});
 
@@ -308,7 +312,7 @@ describe('GameService Unit Tests', () => {
             const result = await gameService.getGameStateDetail({gameId:1, userId:1});
             
             expect(result.isOk()).toBe(true);
-            expect(result.value.topCard).toBe('yellow skip');
+            expect(result.value.topCard).toBe('green wild_draw_four');
             expect(result.value.currentPlayer).toBe('moni');
             expect(result.value.hands.moni).toEqual(['red 2', 'blue 4']);
             expect(result.value.hands.marce).toEqual({cardCount: 3, userId: 2});
