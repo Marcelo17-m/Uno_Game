@@ -1,6 +1,6 @@
 // Mapa de la hoja de sprites `uno-cards.png`.
 // La hoja está recortada exactamente a una grilla de 12 columnas x 6 filas
-// (algunas celdas de la última fila quedan vacías, por eso hay 64 cartas
+// (algunas celdas de la última fila estan vacías, por eso hay 64 cartas
 // y no 72). row/col son 0-indexed.
 
 export const SPRITE_COLS = 12;
