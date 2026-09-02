@@ -311,7 +311,7 @@ describe('GameService Unit Tests', () => {
             expect(result.value.topCard).toBe('yellow skip');
             expect(result.value.currentPlayer).toBe('moni');
             expect(result.value.hands.moni).toEqual(['red 2', 'blue 4']);
-            expect(result.value.hands.marce).toEqual({cardCount: 3 });
+            expect(result.value.hands.marce).toEqual({cardCount: 3, userId: 2});
         });
     });
     describe('In-Play Actions (playCard, drawCard, sayUno, catchUno', ()=>{
@@ -358,10 +358,12 @@ describe('GameService Unit Tests', () => {
 
         test('drawCard updates card location and correctly calculates next turn', async () => {
             gameRules.validateDrawCard.mockResolvedValue(Result.Ok({ 
-                deckCard:{id:20, color:'blue', value:'7'}, 
                 game:{direction:1}, 
                 gamePlayer:{ id:100} 
             }));
+            cardRepository.findNextInDeck.mockResolvedValue([
+                {id:20, color:'blue', value:'7'}
+            ]);
             
             gamePlayerRepository.findByGameId.mockResolvedValue([
                 {id:100, userId:1, turnOrder:0},
@@ -371,6 +373,7 @@ describe('GameService Unit Tests', () => {
             const result = await gameService.drawCard({gameId:1, userId:1});
 
             expect(result.isOk()).toBe(true);
+            expect(result.value.cardDrawn).toBe('blue 7');
             expect(cardRepository.update).toHaveBeenCalledWith(20, expect.objectContaining({location:'hand', ownerId: 1}));
             expect(gamePlayerRepository.update).toHaveBeenCalledWith(100,{saidUno:false});
             expect(gameRepository.update).toHaveBeenCalledWith(1, {currentPlayerId:2});
