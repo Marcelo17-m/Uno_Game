@@ -5,6 +5,9 @@ import {createMemoizationMiddleware} from '../../Middleware/memoizationMiddlewar
 
 //TTL corto evita la stale data y es para cosas que son frecuentes.
 const liveGameCache = createMemoizationMiddleware({max:100, maxAge:5000});
+//so this thing right here was failing the jmeter test, so I made a new cache with a minimal ttl because now its not breaking
+//the program
+const instaGameCache = createMemoizationMiddleware({max:100, maxAge:200});
 // TTL más largo: listar/ver partidas cambia con menos frecuencia
 const gameListCache = createMemoizationMiddleware({max:30, maxAge: 30000});
 
@@ -21,9 +24,9 @@ router.post('/start', authMiddleware, gameController.start);
 router.post('/leave', authMiddleware, gameController.leave);
 router.post('/end', authMiddleware, gameController.end);
 
-router.post('/state', authMiddleware, liveGameCache, gameController.getState);
+router.post('/state', authMiddleware, instaGameCache, gameController.getState);//failst the jmeter for the cache
 router.post('/players', authMiddleware, liveGameCache, gameController.getPlayers);
-router.post('/current-player', authMiddleware, liveGameCache, gameController.getCurrentPlayer);
+router.post('/current-player', authMiddleware, instaGameCache, gameController.getCurrentPlayer);
 router.post('/top-card', authMiddleware, liveGameCache, gameController.getTopCard);
 router.post('/scores', authMiddleware, liveGameCache, gameController.getScores);
 
@@ -34,5 +37,6 @@ router.post('/catch-uno', authMiddleware, gameController.catchUno);
 router.post('/hand', authMiddleware, liveGameCache, gameController.getOwnHand);
 router.post('/history', authMiddleware, liveGameCache, gameController.getHistory);
 router.post('/state-detail', authMiddleware, liveGameCache, gameController.getStateDetail);
+router.post('/suggest-card', authMiddleware, gameController.suggestPlayableCard);
  
 export default router;
