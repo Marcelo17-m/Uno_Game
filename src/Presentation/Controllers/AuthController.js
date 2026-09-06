@@ -20,3 +20,13 @@ export const profile = async (req, res, next) => {
     const result = await authService.getProfile(req.user.id);
     handleResult(res, result);
 };
+
+export const deleteUser = async (req, res, next) => {
+    const result = await authService.deleteUser({
+        id: req.params.id,
+        requesterId: req.user.id,
+        token: req.token,
+    });
+    if (result.isErr()) return handleResult(res, result);
+    return res.status(204).send();
+};
