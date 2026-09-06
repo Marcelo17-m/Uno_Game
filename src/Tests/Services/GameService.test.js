@@ -29,6 +29,7 @@ describe('GameService Unit Tests', () => {
             update: jest.fn(),
             findPlayerHand: jest.fn(),
             findNextInDeck: jest.fn(),
+            findDiscardPile: jest.fn(),
         };
 
         scoreRepository = {
@@ -73,6 +74,45 @@ describe('GameService Unit Tests', () => {
         
         gameService = createGameService({gameRepository, userRepository, gamePlayerRepository, 
             cardRepository, scoreRepository, historyRepository, gameRules, helpers});
+    });
+
+    describe('validation failures', () => {
+        test.each([
+            ['createGame', 'validateCreateGame', [{ name: 'G1', rules: 'classic', creatorId: 1 }], { name: 'G1', rules: 'classic', creatorId: 1 }],
+            ['getGameById', 'validateGetGame', [1], { id: 1 }],
+            ['updateGame', 'validateUpdateGame', [1, { name: 'G2' }], { id: 1, name: 'G2' }],
+            ['deleteGame', 'validateDeleteGame', [1], { id: 1 }],
+            ['joinGame', 'validateJoinGame', [{ gameId: 1, userId: 2 }], { gameId: 1, userId: 2 }],
+            ['startGame', 'validateStartGame', [{ gameId: 1, userId: 2 }], { gameId: 1, userId: 2 }],
+            ['leaveGame', 'validateLeaveGame', [{ gameId: 1, userId: 2 }], { gameId: 1, userId: 2 }],
+            ['endGame', 'validateEndGame', [{ gameId: 1, userId: 2 }], { gameId: 1, userId: 2 }],
+            ['getGameState', 'validateGetGameState', [1], { id: 1 }],
+            ['getGamePlayers', 'validateGetGamePlayers', [1], { id: 1 }],
+            ['getCurrentPlayer', 'validateGetCurrentPlayer', [1], { id: 1 }],
+            ['getTopCard', 'validateGetTopCard', [1], { id: 1 }],
+            ['getGameScores', 'validateGetGameScores', [1], { id: 1 }],
+            ['playCard', 'validatePlayCard', [{ gameId: 1, userId: 2, cardString: 'wild', chosenColor: 'red' }], { gameId: 1, userId: 2, cardString: 'wild', chosenColor: 'red' }],
+            ['drawCard', 'validateDrawCard', [{ gameId: 1, userId: 2 }], { gameId: 1, userId: 2 }],
+            ['sayUno', 'validateSayUno', [{ gameId: 1, userId: 2 }], { gameId: 1, userId: 2 }],
+            ['catchUno', 'validateCatchUno', [{ gameId: 1, userId: 2, targetUserId: 3 }], { gameId: 1, userId: 2, targetUserId: 3 }],
+            ['getGameHistory', 'validateGetGameHistory', [1], { id: 1 }],
+            ['getOwnHand', 'validateGetOwnHand', [{ gameId: 1, userId: 2 }], { gameId: 1, userId: 2 }],
+            ['getGameStateDetail', 'validateGetGameStateDetail', [{ gameId: 1, userId: 2 }], { gameId: 1, userId: 2 }],
+            ['suggestPlayableCard', 'validateSuggestPlayableCard', [{ gameId: 1, userId: 2 }], { gameId: 1, userId: 2 }],
+        ])('%s returns the validator Err without accessing repositories or helpers', async (method, validator, args, input) => {
+            const error = Result.Err({ statusCode: 400, message: 'Invalid game action' });
+            gameRules[validator].mockResolvedValue(error);
+
+            const result = await gameService[method](...args);
+
+            expect(result).toBe(error);
+            expect(gameRules[validator]).toHaveBeenCalledTimes(1);
+            expect(gameRules[validator]).toHaveBeenCalledWith(input);
+            [gameRepository, userRepository, gamePlayerRepository, cardRepository,
+                scoreRepository, historyRepository, helpers].forEach((dependency) => {
+                Object.values(dependency).forEach((mock) => expect(mock).not.toHaveBeenCalled());
+            });
+        });
     });
 
     describe('createGame', () => {
@@ -366,7 +406,334 @@ describe('GameService Unit Tests', () => {
         });
     });
 
+    describe('additional game lifecycle and queries', () => {
+        test('getGameById returns the game supplied by the validator', async () => {
+            const game = { id: 1, name: 'G1', state: 'waiting' };
+            gameRules.validateGetGame.mockResolvedValue(Result.Ok({ game }));
+
+            const result = await gameService.getGameById(1);
+
+            expect(result.isOk()).toBe(true);
+            expect(result.value).toEqual(game);
+            expect(gameRules.validateGetGame).toHaveBeenCalledWith({ id: 1 });
+        });
+
+        test('deleteGame deletes the validated game and returns true', async () => {
+            gameRules.validateDeleteGame.mockResolvedValue(Result.Ok({}));
+
+            const result = await gameService.deleteGame(1);
+
+            expect(result.isOk()).toBe(true);
+            expect(result.value).toBe(true);
+            expect(gameRepository.delete).toHaveBeenCalledWith(1);
+        });
+
+        test('updateGame persists the supplied data and returns the updated game', async () => {
+            const data = { name: 'Updated game', rules: 'classic' };
+            gameRules.validateUpdateGame.mockResolvedValue(Result.Ok({}));
+            gameRepository.update.mockResolvedValue({ id: 1, ...data });
+
+            const result = await gameService.updateGame(1, data);
+
+            expect(result.value).toEqual({ id: 1, ...data });
+            expect(gameRules.validateUpdateGame).toHaveBeenCalledWith({ id: 1, ...data });
+            expect(gameRepository.update).toHaveBeenCalledWith(1, data);
+        });
+
+        test('startGame skips wild cards when selecting the initial discard', async () => {
+            const players = [{ userId: 10 }, { userId: 20 }];
+            const deck = [
+                { id: 1, type: 'number', color: 'red', value: '5', location: 'hand' },
+                { id: 2, type: 'wild', value: 'wild', location: 'deck' },
+                { id: 3, type: 'wild', value: 'wild_draw_four', location: 'deck' },
+                { id: 4, type: 'number', color: 'blue', value: '2', location: 'deck' },
+            ];
+            gameRules.validateStartGame.mockResolvedValue(Result.Ok({ players }));
+            helpers.generateAndShuffleDeck.mockReturnValue(deck);
+            helpers.distributeCardsRecursively.mockReturnValue(1);
+
+            const result = await gameService.startGame({ gameId: 1, userId: 10 });
+
+            expect(result.value).toEqual({ message: 'Game started successfully' });
+            expect(helpers.generateAndShuffleDeck).toHaveBeenCalledWith(1);
+            expect(helpers.distributeCardsRecursively).toHaveBeenCalledWith(deck, players, 7);
+            expect(cardRepository.bulkCreate).toHaveBeenCalledWith([
+                expect.objectContaining({ id: 1, location: 'hand' }),
+                expect.objectContaining({ id: 2, location: 'deck' }),
+                expect.objectContaining({ id: 3, location: 'deck' }),
+                expect.objectContaining({ id: 4, location: 'discard', playedAt: expect.any(Date) }),
+            ]);
+            expect(gameRepository.update).toHaveBeenCalledWith(1, {
+                state: 'in_progress', currentPlayerId: 10, direction: 1, currentColor: 'blue',
+            });
+        });
+
+        test.each([
+            { state: 'waiting', currentPlayerId: null },
+            { state: 'in_progress', currentPlayerId: 2 },
+        ])('leaveGame preserves the current turn for $state when the departing user has no turn', async (game) => {
+            gameRules.validateLeaveGame.mockResolvedValue(Result.Ok({ game, gamePlayer: { id: 100 } }));
+
+            const result = await gameService.leaveGame({ gameId: 1, userId: 1 });
+
+            expect(result.value).toEqual({ message: 'User left the game successfully' });
+            expect(gamePlayerRepository.delete).toHaveBeenCalledWith(100);
+            expect(gameRepository.update).not.toHaveBeenCalled();
+            expect(gamePlayerRepository.findByGameId).not.toHaveBeenCalled();
+        });
+
+        test('getCurrentPlayer returns null when the assigned user no longer exists', async () => {
+            gameRules.validateGetCurrentPlayer.mockResolvedValue(Result.Ok({ game: { id: 1, currentPlayerId: 10 } }));
+            userRepository.findById.mockResolvedValue(null);
+
+            expect((await gameService.getCurrentPlayer(1)).value).toEqual({ game_id: 1, current_player: null });
+            expect(userRepository.findById).toHaveBeenCalledWith(10);
+        });
+
+        test.each([
+            [null, null],
+            [{ type: 'wild', color: null, value: 'wild_draw_four' }, 'green wild_draw_four'],
+        ])('getTopCard formats discard %j', async (card, expected) => {
+            gameRules.validateGetTopCard.mockResolvedValue(Result.Ok({ game: { id: 1, currentColor: 'green' } }));
+            cardRepository.findTopDiscard.mockResolvedValue(card);
+
+            expect((await gameService.getTopCard(1)).value).toEqual({ game_id: 1, top_card: expected });
+            expect(cardRepository.findTopDiscard).toHaveBeenCalledWith(1);
+        });
+
+        test('getOwnHand formats wild cards without a color prefix', async () => {
+            gameRules.validateGetOwnHand.mockResolvedValue(Result.Ok({}));
+            cardRepository.findPlayerHand.mockResolvedValue([{ type: 'wild', color: null, value: 'wild' }]);
+
+            expect((await gameService.getOwnHand({ gameId: 1, userId: 2 })).value).toEqual({ hand: ['wild'] });
+            expect(cardRepository.findPlayerHand).toHaveBeenCalledWith(1, 2);
+        });
+
+        test('getGameStateDetail handles an unstarted game and maps turn history', async () => {
+            gameRules.validateGetGameStateDetail.mockResolvedValue(Result.Ok({ game: { currentPlayerId: null } }));
+            gamePlayerRepository.findByGameId.mockResolvedValue([{ userId: 1, User: { username: 'alice' } }]);
+            cardRepository.findTopDiscard.mockResolvedValue(null);
+            cardRepository.findPlayerHand.mockResolvedValue([{ color: null, value: 'wild' }]);
+            historyRepository.findByGameId.mockResolvedValue([{ player: { username: 'alice' }, action: 'Said UNO' }]);
+
+            const result = await gameService.getGameStateDetail({ gameId: 1, userId: 1 });
+
+            expect(result.value).toEqual({
+                currentPlayer: null, topCard: null, hands: { alice: ['wild'] },
+                turnHistory: [{ player: 'alice', action: 'Said UNO' }],
+            });
+            expect(userRepository.findById).not.toHaveBeenCalled();
+        });
+
+        test('suggestPlayableCard returns an uncolored wild and stops at the first playable card', async () => {
+            gameRules.validateSuggestPlayableCard.mockResolvedValue(Result.Ok({ game: { currentColor: 'red' } }));
+            cardRepository.findPlayerHand.mockResolvedValue([
+                { type: 'wild', color: null, value: 'wild' },
+                { type: 'number', color: 'red', value: '5' },
+            ]);
+            cardRepository.findTopDiscard.mockResolvedValue({ color: 'red', value: '2' });
+            helpers.isValidMove.mockReturnValue(true);
+
+            const result = await gameService.suggestPlayableCard({ gameId: 1, userId: 2 });
+
+            expect(result.value).toEqual({ game_id: 1, suggested_card: 'wild', message: 'Playable card found' });
+            expect(helpers.isValidMove).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    describe('special cards and turn direction', () => {
+        beforeEach(() => {
+            // Deliberately unordered: the service must use turnOrder.
+            gamePlayerRepository.findByGameId.mockResolvedValue([
+                { id: 102, userId: 3, turnOrder: 2, score: 0 },
+                { id: 100, userId: 1, turnOrder: 0, score: 10 },
+                { id: 101, userId: 2, turnOrder: 1, score: 0 },
+            ]);
+            cardRepository.findPlayerHand.mockResolvedValue([{ id: 11 }]);
+            helpers.calculateHandScore.mockReturnValue(20);
+        });
+
+        test.each([
+            ['5', 'number', 1, 2, 1, null],
+            ['5', 'number', -1, 3, -1, null],
+            ['reverse', 'action', 1, 3, -1, null],
+            ['reverse', 'action', -1, 2, 1, null],
+            ['skip', 'action', 1, 3, 1, 2],
+            ['skip', 'action', -1, 2, -1, 3],
+            ['wild', 'wild', 1, 2, 1, null],
+        ])('playing %s (%s) in direction %i advances to the correct player', async (value, type, direction, nextPlayer, newDirection, skippedPlayer) => {
+            const playedCard = { id: 10, value, type, color: type === 'wild' ? null : 'red' };
+            gameRules.validatePlayCard.mockResolvedValue(Result.Ok({ game: { direction }, playedCard }));
+
+            const result = await gameService.playCard({ gameId: 1, userId: 1, cardString: value, chosenColor: 'blue' });
+
+            expect(result.value).toEqual({ message: 'Card played successfully', nextPlayerTurn: nextPlayer });
+            expect(cardRepository.update).toHaveBeenCalledWith(10, {
+                location: 'discard', ownerId: null, playedAt: expect.any(Date),
+            });
+            expect(gameRepository.update).toHaveBeenCalledWith(1, {
+                currentPlayerId: nextPlayer, direction: newDirection, currentColor: type === 'wild' ? 'blue' : 'red',
+            });
+            expect(gamePlayerRepository.update).toHaveBeenCalledWith(100, { saidUno: false, score: 30 });
+            expect(historyRepository.create).toHaveBeenCalledWith({
+                gameId: 1, playerId: 1, action: `Played ${type === 'wild' ? '' : 'red '}${value}`,
+            });
+            if (skippedPlayer) {
+                expect(historyRepository.create).toHaveBeenCalledWith({ gameId: 1, playerId: skippedPlayer, action: 'Skipped turn' });
+            } else {
+                expect(historyRepository.create).toHaveBeenCalledTimes(1);
+            }
+            expect(cardRepository.findNextInDeck).not.toHaveBeenCalled();
+        });
+
+        test('reverse in a two-player game skips the opponent and keeps the current player', async () => {
+            gamePlayerRepository.findByGameId.mockResolvedValue([
+                { id: 100, userId: 1, turnOrder: 0, score: 0 },
+                { id: 101, userId: 2, turnOrder: 1, score: 0 },
+            ]);
+            gameRules.validatePlayCard.mockResolvedValue(Result.Ok({
+                game: { direction: 1 }, playedCard: { id: 10, type: 'action', color: 'red', value: 'reverse' },
+            }));
+
+            const result = await gameService.playCard({ gameId: 1, userId: 1, cardString: 'red reverse' });
+
+            expect(result.value.nextPlayerTurn).toBe(1);
+            expect(gameRepository.update).toHaveBeenCalledWith(1, { currentPlayerId: 1, direction: -1, currentColor: 'red' });
+            expect(historyRepository.create).toHaveBeenCalledWith({ gameId: 1, playerId: 2, action: 'Skipped turn' });
+        });
+
+        test.each([
+            ['draw_two', 'action', 2, 1, 2, 101, 3],
+            ['draw_two', 'action', 2, -1, 3, 102, 2],
+            ['wild_draw_four', 'wild', 4, 1, 2, 101, 3],
+            ['wild_draw_four', 'wild', 4, -1, 3, 102, 2],
+        ])('%s (%s) draws %i cards and skips the affected player in direction %i', async (value, type, count, direction, targetId, targetGamePlayerId, nextId) => {
+            const penaltyCards = Array.from({ length: count }, (_, index) => ({ id: 20 + index }));
+            cardRepository.findNextInDeck.mockResolvedValue(penaltyCards);
+            gameRules.validatePlayCard.mockResolvedValue(Result.Ok({
+                game: { direction }, playedCard: { id: 10, value, type, color: type === 'wild' ? null : 'red' },
+            }));
+
+            const result = await gameService.playCard({ gameId: 1, userId: 1, cardString: value, chosenColor: 'green' });
+
+            expect(result.value.nextPlayerTurn).toBe(nextId);
+            expect(cardRepository.findNextInDeck).toHaveBeenCalledWith(1, count);
+            expect(cardRepository.update).toHaveBeenCalledTimes(count + 1);
+            penaltyCards.forEach((card) => {
+                expect(cardRepository.update).toHaveBeenCalledWith(card.id, { location: 'hand', ownerId: targetId });
+            });
+            expect(gamePlayerRepository.update).toHaveBeenCalledWith(targetGamePlayerId, { saidUno: false });
+            expect(historyRepository.create).toHaveBeenCalledWith({ gameId: 1, playerId: targetId, action: 'Skipped turn' });
+            expect(gameRepository.update).toHaveBeenCalledWith(1, {
+                currentPlayerId: nextId, direction, currentColor: type === 'wild' ? 'green' : 'red',
+            });
+            expect(cardRepository.findDiscardPile).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('drawing and replenishing the deck', () => {
+        beforeEach(() => {
+            gameRules.validateDrawCard.mockResolvedValue(Result.Ok({ game: { direction: -1 }, gamePlayer: { id: 100 } }));
+            gamePlayerRepository.findByGameId.mockResolvedValue([
+                { userId: 2, turnOrder: 1 }, { userId: 1, turnOrder: 0 }, { userId: 3, turnOrder: 2 },
+            ]);
+        });
+
+        test('drawCard wraps backwards and formats a wild without a color prefix', async () => {
+            cardRepository.findNextInDeck.mockResolvedValue([{ id: 20, type: 'wild', color: null, value: 'wild' }]);
+
+            const result = await gameService.drawCard({ gameId: 1, userId: 1 });
+
+            expect(result.value).toEqual({ message: 'Card drawn successfully', cardDrawn: 'wild' });
+            expect(gameRepository.update).toHaveBeenCalledWith(1, { currentPlayerId: 3 });
+            expect(historyRepository.create).toHaveBeenCalledWith({ gameId: 1, playerId: 1, action: 'Drew a card' });
+            expect(cardRepository.findDiscardPile).not.toHaveBeenCalled();
+        });
+
+        test('drawCard recycles older discards while preserving the top card', async () => {
+            cardRepository.findNextInDeck.mockResolvedValueOnce([])
+                .mockResolvedValueOnce([{ id: 21, color: 'blue', value: '7' }]);
+            cardRepository.findDiscardPile.mockResolvedValue([{ id: 20 }, { id: 21 }, { id: 22 }]);
+
+            const result = await gameService.drawCard({ gameId: 1, userId: 1 });
+
+            expect(result.value.cardDrawn).toBe('blue 7');
+            expect(cardRepository.findDiscardPile).toHaveBeenCalledWith(1);
+            expect(cardRepository.update.mock.calls).toEqual([
+                [21, { location: 'deck', ownerId: null, playedAt: null }],
+                [22, { location: 'deck', ownerId: null, playedAt: null }],
+                [21, { location: 'hand', ownerId: 1 }],
+            ]);
+            expect(historyRepository.create).toHaveBeenCalledWith({
+                gameId: 1, playerId: 1, action: 'Deck ran out, reshuffled 2cards from the discard pile',
+            });
+        });
+
+        test('catchUno replenishes a short deck before dealing both penalty cards', async () => {
+            gameRules.validateCatchUno.mockResolvedValue(Result.Ok({ targetGamePlayer: { id: 101 } }));
+            cardRepository.findNextInDeck.mockResolvedValueOnce([{ id: 30 }])
+                .mockResolvedValueOnce([{ id: 30 }, { id: 31 }]);
+            cardRepository.findDiscardPile.mockResolvedValue([{ id: 20 }, { id: 31 }]);
+            userRepository.findById.mockResolvedValue({ username: 'bob' });
+
+            const result = await gameService.catchUno({ gameId: 1, userId: 1, targetUserId: 2 });
+
+            expect(result.value).toEqual({ message: 'Player was caught without saying UNO and drew 2 penalty cards' });
+            expect(cardRepository.findNextInDeck).toHaveBeenCalledWith(1, 2);
+            expect(cardRepository.update.mock.calls).toEqual([
+                [31, { location: 'deck', ownerId: null, playedAt: null }],
+                [30, { location: 'hand', ownerId: 2 }],
+                [31, { location: 'hand', ownerId: 2 }],
+            ]);
+            expect(gamePlayerRepository.update).toHaveBeenCalledWith(101, { saidUno: false });
+            expect(userRepository.findById).toHaveBeenCalledWith(2);
+            expect(historyRepository.create).toHaveBeenCalledWith({
+                gameId: 1, playerId: 1, action: 'Caught bob without saying UNO',
+            });
+            expect(gameRepository.update).not.toHaveBeenCalled();
+        });
+    });
+
     describe('In-Play Actions (playCard, drawCard, sayUno, catchUno', ()=>{
+        test('playing the last card saves final scores including card points and the winner bonus', async () => {
+            const players = [
+                { id: 100, userId: 1, turnOrder: 0, score: 40, User: { username: 'alice' } },
+                { id: 101, userId: 2, turnOrder: 1, score: 30, User: { username: 'bob' } },
+            ];
+            gameRules.validatePlayCard.mockResolvedValue(Result.Ok({
+                game: { direction: 1 },
+                playedCard: { id: 10, type: 'number', color: 'red', value: '5' },
+            }));
+            // Finishing the game reloads scores after the played card has earned points.
+            gamePlayerRepository.findByGameId.mockResolvedValueOnce(players).mockResolvedValueOnce([
+                { ...players[0], score: 45 }, players[1],
+            ]);
+            helpers.calculateHandScore.mockReturnValue(5);
+            cardRepository.findPlayerHand.mockResolvedValue([]);
+
+            const result = await gameService.playCard({ gameId: 1, userId: 1, cardString: 'red 5' });
+
+            expect(result.isOk()).toBe(true);
+            expect(result.value).toEqual({
+                message: 'alice has won the game!', scores: { alice: 195, bob: 30 },
+            });
+            expect(helpers.calculateHandScore).toHaveBeenCalledWith([
+                { id: 10, type: 'number', color: 'red', value: '5' },
+            ]);
+            expect(gamePlayerRepository.update.mock.calls).toEqual([
+                [100, { saidUno: false, score: 45 }],
+                [100, { score: 195 }],
+            ]);
+            expect(scoreRepository.create.mock.calls).toEqual([
+                [{ playerId: 1, gameId: 1, score: 195 }],
+                [{ playerId: 2, gameId: 1, score: 30 }],
+            ]);
+            expect(gameRepository.update).toHaveBeenCalledTimes(1);
+            expect(gameRepository.update).toHaveBeenCalledWith(1, { state: 'finished', currentPlayerId: null });
+            expect(historyRepository.create).toHaveBeenCalledWith({ gameId: 1, playerId: 1, action: 'WON THE GAMEE!!!' });
+            expect(cardRepository.findNextInDeck).not.toHaveBeenCalled();
+        });
+
         test('playCard plays a card successfully, updateds history and passes the turn', async ()=>{
             const mockGame = {id:1, direction:1, currentPlayerId:1};
             const mockCard = {id:10, type:'number', color: 'red', value:'5'};
