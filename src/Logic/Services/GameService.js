@@ -428,6 +428,26 @@ export const createGameService = ({
         }));
     };
 
+    const suggestPlayableCard = async ({gameId, userId}) => {
+        const result = await gameRules.validateSuggestPlayableCard({gameId, userId});
+        if (result.isErr()) return result;
+
+        const {game} = result.value;
+        const [hand, topCard] = await Promise.all([
+            cardRepository.findPlayerHand(gameId, userId),
+            cardRepository.findTopDiscard(gameId),
+        ]);
+        const suggestedCard = hand.find((card) =>
+            helpers.isValidMove(card, topCard, game.currentColor)
+        );
+
+        return result.map(() => ({
+            game_id: gameId,
+            suggested_card: suggestedCard ? formatCard(suggestedCard) : null,
+            message: suggestedCard ? 'Playable card found' : 'No playable card available',
+        }));
+    };
+
     const getGameStateDetail = async ({gameId, userId}) => {
         const result = await gameRules.validateGetGameStateDetail({gameId, userId});
         if (result.isErr()) return result;
@@ -467,6 +487,7 @@ export const createGameService = ({
 
     return {createGame, getAllGames, getGameById, updateGame, deleteGame, joinGame, startGame,
         leaveGame, endGame, getGameState, getGamePlayers, getCurrentPlayer, getTopCard, getGameScores,
-        playCard, drawCard, sayUno, catchUno, getGameHistory, getOwnHand, getGameStateDetail
+        playCard, drawCard, sayUno, catchUno, getGameHistory, getOwnHand, getGameStateDetail,
+        suggestPlayableCard
     };
 };
