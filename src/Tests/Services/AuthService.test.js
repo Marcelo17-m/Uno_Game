@@ -5,12 +5,13 @@ describe('AuthService Unit Tests', () => {
     let userRepository, authRules, hashProvider, tokenProvider, blacklist, config, authService;
 
     beforeEach(() => {
-        userRepository = { create: jest.fn() };
+        userRepository = { create: jest.fn(), delete: jest.fn() };
         authRules = {
             validateRegisterUser: jest.fn(),
             validateLoginUser: jest.fn(),
             validateLogoutUser: jest.fn(),
             validateGetProfile: jest.fn(),
+            validateDeleteUser: jest.fn(),
         };
         hashProvider = { hash: jest.fn(), compare: jest.fn() };
         tokenProvider = { sign: jest.fn(), verify: jest.fn() };
@@ -122,5 +123,33 @@ describe('AuthService Unit Tests', () => {
             
             expect(result.isErr()).toBe(true);
         })
+    });
+
+    describe('deleteUser', () => {
+        test('deletes the account and revokes its current token', async () => {
+            authRules.validateDeleteUser.mockResolvedValue(Result.Ok(true));
+
+            const result = await authService.deleteUser({
+                id: '7', requesterId: 7, token: 'current-token'
+            });
+
+            expect(result.isOk()).toBe(true);
+            expect(userRepository.delete).toHaveBeenCalledWith('7');
+            expect(blacklist.revoke).toHaveBeenCalledWith('current-token');
+        });
+
+        test('does not delete when validation fails', async () => {
+            authRules.validateDeleteUser.mockResolvedValue(
+                Result.Err({statusCode:403, message:'You can only delete your own account'})
+            );
+
+            const result = await authService.deleteUser({
+                id: '8', requesterId: 7, token: 'current-token'
+            });
+
+            expect(result.isErr()).toBe(true);
+            expect(userRepository.delete).not.toHaveBeenCalled();
+            expect(blacklist.revoke).not.toHaveBeenCalled();
+        });
     });
 });
