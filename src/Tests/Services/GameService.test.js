@@ -61,12 +61,14 @@ describe('GameService Unit Tests', () => {
             validateGetGameHistory: jest.fn(),
             validateGetOwnHand: jest.fn(),
             validateGetGameStateDetail: jest.fn(), 
+            validateSuggestPlayableCard: jest.fn(),
         };
 
         helpers ={
             generateAndShuffleDeck: jest.fn(),
             distributeCardsRecursively: jest.fn(),
             calculateHandScore: jest.fn(),
+            isValidMove: jest.fn(),
         }
         
         gameService = createGameService({gameRepository, userRepository, gamePlayerRepository, 
@@ -318,6 +320,52 @@ describe('GameService Unit Tests', () => {
             expect(result.value.hands.marce).toEqual({cardCount: 3, userId: 2});
         });
     });
+
+    describe('suggestPlayableCard', () => {
+        test('returns the first card that satisfies the game rules', async () => {
+            const hand = [
+                {type:'number', color:'red', value:'5'},
+                {type:'action', color:'blue', value:'skip'},
+            ];
+            const topCard = {type:'number', color:'blue', value:'2'};
+            gameRules.validateSuggestPlayableCard.mockResolvedValue(
+                Result.Ok({game:{currentColor:'blue'}})
+            );
+            cardRepository.findPlayerHand.mockResolvedValue(hand);
+            cardRepository.findTopDiscard.mockResolvedValue(topCard);
+            helpers.isValidMove.mockImplementation((card) => card.color === 'blue');
+
+            const result = await gameService.suggestPlayableCard({gameId:1, userId:2});
+
+            expect(result.isOk()).toBe(true);
+            expect(result.value).toEqual({
+                game_id:1,
+                suggested_card:'blue skip',
+                message:'Playable card found',
+            });
+            expect(helpers.isValidMove).toHaveBeenCalledWith(hand[0], topCard, 'blue');
+            expect(helpers.isValidMove).toHaveBeenCalledWith(hand[1], topCard, 'blue');
+        });
+
+        test('returns null when the user has no playable card', async () => {
+            gameRules.validateSuggestPlayableCard.mockResolvedValue(
+                Result.Ok({game:{currentColor:'yellow'}})
+            );
+            cardRepository.findPlayerHand.mockResolvedValue([
+                {type:'number', color:'red', value:'5'}
+            ]);
+            cardRepository.findTopDiscard.mockResolvedValue({
+                type:'number', color:'blue', value:'2'
+            });
+            helpers.isValidMove.mockReturnValue(false);
+
+            const result = await gameService.suggestPlayableCard({gameId:1, userId:2});
+
+            expect(result.value.suggested_card).toBeNull();
+            expect(result.value.message).toBe('No playable card available');
+        });
+    });
+
     describe('In-Play Actions (playCard, drawCard, sayUno, catchUno', ()=>{
         test('playCard plays a card successfully, updateds history and passes the turn', async ()=>{
             const mockGame = {id:1, direction:1, currentPlayerId:1};
