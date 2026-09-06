@@ -27,7 +27,8 @@ jest.mock('../../container.js', () => ({
         catchUno: jest.fn(),
         getOwnHand: jest.fn(),
         getGameHistory: jest.fn(),
-        getGameStateDetail: jest.fn()
+        getGameStateDetail: jest.fn(),
+        suggestPlayableCard: jest.fn()
     }
 }));
 
@@ -487,6 +488,34 @@ describe('GameController Tests',()=>{
                 .send({game_id:5, access_token:tokenFor(99)});
 
             expect(response.status).toBe(400);
+        });
+    });
+
+    describe('POST /api/games/suggest-card', () => {
+        test('200 returns a playable card suggestion', async () => {
+            gameService.suggestPlayableCard.mockResolvedValue(Result.Ok({
+                game_id:5,
+                suggested_card:'green reverse',
+                message:'Playable card found',
+            }));
+
+            const response = await request(app).post('/api/games/suggest-card')
+                .send({game_id:5, access_token:tokenFor(1)});
+
+            expect(response.status).toBe(200);
+            expect(response.body.suggested_card).toBe('green reverse');
+            expect(gameService.suggestPlayableCard).toHaveBeenCalledWith({gameId:5, userId:1});
+        });
+
+        test('403 when it is not the requesting user turn', async () => {
+            gameService.suggestPlayableCard.mockResolvedValue(
+                Result.Err({statusCode:403, message:'It is not your turn to play.'})
+            );
+
+            const response = await request(app).post('/api/games/suggest-card')
+                .send({game_id:5, access_token:tokenFor(2)});
+
+            expect(response.status).toBe(403);
         });
     });
 });
