@@ -15,6 +15,11 @@ export const createAuthRules = (authValidator) => ({
         authValidator.validateIdProvided,
         authValidator.validateUserExists
     ),
+    validateDeleteUser: composeAsyncValidators(
+        authValidator.validateIdProvided,
+        authValidator.validateUserCanDeleteAccount,
+        authValidator.validateUserExists
+    ),
     validateLogoutUser: composeAsyncValidators(
         authValidator.validateTokenProvided
     ),
