@@ -38,8 +38,18 @@ export const createAuthService = ({ userRepository, authRules,
         const result = await authRules.validateGetProfile({id: userId});
         if (result.isErr()) return result;
 
-        return result.map(({ user }) => ({ username: user.username, email: user.email }));
+        return result.map(({ user }) => ({ id: user.id, username: user.username, email: user.email }));
     };
 
-    return {registerUser, loginUser, getProfile, logoutUser};
+    const deleteUser = async ({id, requesterId, token}) => {
+        const result = await authRules.validateDeleteUser({id, requesterId, token});
+        if (result.isErr()) return result;
+
+        await userRepository.delete(id);
+        blacklist.revoke(token);
+
+        return result.map(() => true);
+    };
+
+    return {registerUser, loginUser, getProfile, logoutUser, deleteUser};
 };
