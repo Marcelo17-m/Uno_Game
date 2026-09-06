@@ -92,13 +92,10 @@ export const gameService = createGameService({
     scoreRepository,
     historyRepository,
     gameRules,
-    helpers: { generateAndShuffleDeck, distributeCardsRecursively, calculateHandScore }
+    helpers: { generateAndShuffleDeck, distributeCardsRecursively, calculateHandScore, isValidMove }
 });
 
 export const statsApiService = createStatsService({
     apiStatsRepository,
     _
 });
-
-
- 
