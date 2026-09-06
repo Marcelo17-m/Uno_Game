@@ -115,11 +115,20 @@ export const createGameRules = (gameValidator) => {
         gameValidator.validateUserIsInGame
     );
 
+    const validateSuggestPlayableCard = composeAsyncValidators(
+        gameValidator.validateGameIdProvided,
+        gameValidator.validateGameExistsByGameId,
+        gameValidator.validateUserIsInGame,
+        gameValidator.validateGameInProgress,
+        gameValidator.validateIsPlayerTurn
+    );
+
     return {
         validateCreateGame, validateGetGame, validateGetGameState, validateGetGamePlayers,
         validateGetCurrentPlayer, validateGetTopCard, validateGetGameScores,
         validateUpdateGame, validateDeleteGame, validateJoinGame, validateStartGame,
         validateLeaveGame, validateEndGame, validatePlayCard, validateDrawCard, validateSayUno,
-        validateCatchUno, validateGetGameHistory, validateGetOwnHand, validateGetGameStateDetail
+        validateCatchUno, validateGetGameHistory, validateGetOwnHand, validateGetGameStateDetail,
+        validateSuggestPlayableCard
     };
 };
