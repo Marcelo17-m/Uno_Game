@@ -62,7 +62,14 @@ export const createAuthValidator = ({ userRepository, hashProvider }) => {
         }
         return Result.Ok({ ...data, user });
     };
- 
+
+    const validateUserCanDeleteAccount = async (data) => {
+        if (String(data.id) !== String(data.requesterId)) {
+            return Result.Err({ statusCode: 403, message: 'You can only delete your own account' });
+        }
+        return Result.Ok(data);
+    };
+
     const validateTokenProvided = async (data) => {
         if (!data.token) {
             return Result.Err({ statusCode: 400, message: 'token is required' });
@@ -79,8 +86,7 @@ export const createAuthValidator = ({ userRepository, hashProvider }) => {
         validatePasswordMatches,
         validateIdProvided,
         validateUserExists,
+        validateUserCanDeleteAccount,
         validateTokenProvided,
     };
 };
-
- 
