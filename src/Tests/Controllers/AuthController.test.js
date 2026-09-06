@@ -9,7 +9,8 @@ jest.mock('../../container.js', () => ({
         registerUser: jest.fn(),
         loginUser: jest.fn(),
         logoutUser: jest.fn(),
-        getProfile: jest.fn()
+        getProfile: jest.fn(),
+        deleteUser: jest.fn()
     }
 }));
 
@@ -105,6 +106,36 @@ describe('Auth routes', () => {
 
             expect(response.status).toBe(200);
             expect(response.body).toEqual({username: 'moni', email:'moni@example.com'});
+        });
+    });
+
+    describe('DELETE /api/auth/users/:id', () => {
+        test('204 when deleting your own account', async () => {
+            const token = jwt.sign({sub:10, username:'moni'}, process.env.JWT_SECRET, {expiresIn:'1h'});
+            authService.deleteUser.mockResolvedValue(Result.Ok(true));
+
+            const response = await request(app)
+                .delete('/api/auth/users/10')
+                .send({access_token:token});
+
+            expect(response.status).toBe(204);
+            expect(authService.deleteUser).toHaveBeenCalledWith({
+                id:'10', requesterId:10, token
+            });
+        });
+
+        test('403 when attempting to delete another account', async () => {
+            const token = jwt.sign({sub:10, username:'moni'}, process.env.JWT_SECRET, {expiresIn:'1h'});
+            authService.deleteUser.mockResolvedValue(
+                Result.Err({statusCode:403, message:'You can only delete your own account'})
+            );
+
+            const response = await request(app)
+                .delete('/api/auth/users/11')
+                .send({access_token:token});
+
+            expect(response.status).toBe(403);
+            expect(response.body).toEqual({error:'You can only delete your own account'});
         });
     });
 
