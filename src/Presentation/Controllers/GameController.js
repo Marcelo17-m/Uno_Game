@@ -124,3 +124,11 @@ export const getStateDetail = async(req,res,next)=>{
     });
     handleResult(res, result);
 };
+
+export const suggestPlayableCard = async (req, res, next) => {
+    const result = await gameService.suggestPlayableCard({
+        gameId: req.body.game_id,
+        userId: req.user.id,
+    });
+    handleResult(res, result);
+};
