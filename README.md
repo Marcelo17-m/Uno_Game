@@ -1,156 +1,328 @@
-# UNO Game REST API — Capstone Project
+# UNO Game - Full-Stack Capstone
 
-**Autor:** Marcelo Medrano Fonseca  
-**Tecnologías principales:** Node.js | Express | Sequelize ORM | MySQL (Docker) | JWT | Jest
+**Author:** Marcelo Medrano Fonseca
 
----
+A multiplayer UNO application with a Node.js API, a React interface, and real time gameplay through Socket.IO. The backend manages all game rules and database changes and the frontend renders the state that the server sends to each player.
 
-## 📌 Descripción General
+## Main features
 
-API RESTful diseñada para gestionar la lógica de negocio y persistencia del juego de cartas **UNO**. La aplicación permite la autenticación de usuarios, gestión de partidas, control de la baraja y seguimiento del puntaje histórico. 
+- User registration, login, logout, profile, and authenticated account deletion.
+- Game creation through REST.
+- Real-time join, start, leave, play, draw, say UNO, and catch UNO actions.
+- Private state updates: each player receives their own hand, but only the card count and user ID of opponents.
+- Complete UNO turn logic for number, skip, reverse, draw two, wild, and wild draw four cards.
+- Wild-card color selection, with the selected color displayed on the discard pile.
+- Automatic discard-pile recycling when the draw deck runs out.
+- Winner notification and a final score table when a player reaches zero cards.
+- A REST endpoint that suggests a playable card for the authenticated player.
+- Request statistics, short-lived response caching, history, and score persistence.
+- Backend tests for helpers, monads, validators, services, repositories, controllers, and socket handlers.
 
-Está construida sobre un entorno **Node.js** modularizado bajo arquitectura limpia de capas, desacoplando la persistencia en **MySQL** (ejecutada mediante contenedores **Docker**) de la lógica de negocio y las rutas HTTP.
+## Recent improvements
 
----
+- Gameplay actions in the React app were moved from repeated HTTP requests to Socket.IO events.
+- Drawing a card now updates the database and broadcasts a fresh personalized `game-state`, so the new card appears immediately.
+- Joining and leaving a game now use sockets in the UI.
+- A `game-ended` event opens a winner modal with every player's final score.
+- Wild cards preserve and display the chosen active color.
+- The card parser and sprite mapping support regular cards, black wild cards, and colored wild-card states.
+- The missing green UI color tokens were added.
+- `DELETE /api/auth/users/:id` was added for authenticated self-deletion.
+- `POST /api/games/suggest-card` was added to return a legal card or `null`.
 
-## 🛠 Stack Tecnológico
+## Technology
 
-- **Runtime:** Node.js (Express framework)
-- **Persistencia de Datos:** MySQL desplegado mediante Docker Compose
-- **ORM:** Sequelize
-- **Autenticación & Seguridad:** JSON Web Tokens (JWT) & Bcrypt
-- **Pruebas Unitarias e Integración:** Jest & Supertest
-- **Validación de Lógica:** Patrón Monádico (`Result`) con validadores asíncronos compuestos
+| Area | Technology |
+| --- | --- |
+| Backend | Node.js, Express 5 |
+| Real-time communication | Socket.IO |
+| Database | MySQL, Sequelize |
+| Authentication | JWT, bcrypt |
+| Frontend | React 18, Vite, CSS Modules |
+| Backend tests | Jest, Supertest, SQLite in memory |
+| Logging | Winston |
 
----
+## Architecture
 
-## 📐 Arquitectura de Capas y Estructura del Proyecto
-
-La estructura del código sigue el principio de separación de responsabilidades (*Data Access / Logic / Presentation*):
+The backend follows a layered architecture. Dependencies are assembled in `src/container.js`, which lets the business logic receive repositories and helper functions instead of creating them directly.
 
 ```text
-src/
-├── Data Access/              # Capa de Acceso a Datos
-│   ├── Models/               # Definición de esquemas de Sequelize (User, Game, Card, Score, etc.)
-│   ├── Repositories/         # Consultas abstractas a la base de datos
-│   └── database.js           # Configuración de conexión MySQL / Sequelize
-├── Logic/                    # Lógica de Negocio
-│   ├── Monads/               # Monada Result para manejo de estado (Ok / Err)
-│   ├── Services/             # Servicios del dominio (Auth, Game, Card, Score)
-│   └── Validators/           # Reglas de validación de negocio y esquemas
-├── Presentation/             # Capa de Presentación / Entrada HTTP
-│   ├── Controllers/          # Manejadores de solicitudes y respuestas
-│   └── Routes/               # Definición y enrutamiento de endpoints Express
-├── Middleware/               # Interceptores (Auth, error handler, token blacklist)
-├── Helpers/                  # Utilidades globales (compositor de validadores, etc.)
-└── Tests/                    # Suites de pruebas automáticas
-    ├── Controllers/
-    ├── Repositories/
-    └── Services/
+React component
+    | REST request                  | Socket event
+    v                               v
+Express route -> Controller      Socket handler
+                    \              /
+                     v            v
+                       Service
+                          |
+                    Validator rules
+                          |
+                      Repository
+                          |
+                  Sequelize model -> MySQL
 ```
 
-### Flujo Interno de Datos
-1. **Presentation (Routes & Controllers):** Recibe las solicitudes HTTP del cliente.
-2. **Logic (Services & Validators):** Procesa las reglas de negocio utilizando el contenedor `Result` (mónada) para encapsular respuestas exitosas o errores.
-3. **Data Access (Repositories & Models):** Ejecuta la manipulación de datos en MySQL con Sequelize.
+After a socket action changes the game, the server asks `GameService` for a separate view for every connected user and emits `game-state`. This prevents one player from receiving another player's cards.
 
----
+### Project structure
 
-## ⚙️ Configuración del Entorno (`.env`)
-
-Crea un archivo `.env` en la raíz del proyecto con la siguiente configuración:
-
-```env
-# Configuración de Base de Datos MySQL
-DB_PORT=3307
-DB_NAME=game_db
-DB_USER=root
-DB_PASSWORD=tu_password
-DB_HOST=127.0.0.1
-DB_DIALECT=mysql
-
-# Autenticación JWT
-JWT_SECRET=clavesupermegadupersecretatopmundial67
-JWT_EXPIRES_IN=1h
+```text
+.
+|-- src/
+|   |-- Data Access/
+|   |   |-- Models/          # Sequelize tables and associations
+|   |   `-- Repositories/    # Database queries
+|   |-- Logic/
+|   |   |-- Monads/          # Result.Ok / Result.Err
+|   |   |-- Services/        # Application and UNO business logic
+|   |   `-- Validators/      # Small rules and composed validation flows
+|   |-- Presentation/
+|   |   |-- Controllers/     # HTTP adapters
+|   |   |-- Routes/          # Express endpoints
+|   |   `-- Sockets/         # Socket.IO event handlers and connections
+|   |-- Middleware/          # JWT, errors, metrics, caching, socket auth
+|   |-- Helpers/             # Card rules, deck, recursion, scoring, composition
+|   |-- Tests/               # Backend automated tests
+|   |-- app.js               # Express application
+|   |-- container.js         # Dependency composition root
+|   `-- server.js            # HTTP + Socket.IO server
+`-- uno-frontend/
+    |-- src/
+    |   |-- api/             # fetch client, JWT session, Socket.IO client
+    |   |-- components/      # React screens and reusable UI
+    |   |-- data/            # Card sprite coordinates
+    |   |-- utils/           # Backend-card to sprite-ID parser
+    |   `-- App.jsx          # Screen and active-game coordinator
+    `-- vite.config.js       # /api and /socket.io development proxies
 ```
 
-## 🚀 Guía de Instalación y Despliegue
-*Requisitos Previos*
-- Node.js (v18+ recomendado)
-- Docker Desktop activo
-- 
-**1. Clonar el repositorio e instalar dependencias:**
+## REST and Socket.IO responsibilities
+
+The React frontend intentionally uses both protocols:
+
+| Action | Frontend transport | Reason |
+| --- | --- | --- |
+| Register and login | REST | One request produces one response |
+| Create game | REST | Creation is a one-time command |
+| Join and start | Socket.IO | Every lobby member must update immediately |
+| Play, draw, say/catch UNO | Socket.IO | Every player needs the new state immediately |
+| Leave game | Socket.IO | The room and game state must update together |
+| Receive winner and scores | Socket.IO | The server pushes the result to the whole room |
+
+The backend keeps REST versions of several game actions for API/Postman use. The React gameplay screens use the socket versions.
+
+## Installation
+
+### Requirements
+
+- Node.js 18 or newer
+- npm
+- A running MySQL server
+
+### 1. Configure the backend
+
+Install dependencies from the project root:
 
 ```bash
 npm install
 ```
 
-**2. Levantar la Base de Datos con Docker:
-Asegúrate de que el puerto 3307 esté libre e inicia el contenedor MySQL en segundo plano:**
+Copy `.env.example` to `.env` and enter your database values:
 
-```bash
-docker-compose up -d
+```env
+DB_PORT=3306
+DB_NAME=game_db
+DB_USER=root
+DB_PASSWORD=your_password
+DB_HOST=127.0.0.1
+DB_DIALECT=mysql
+JWT_SECRET=replace_with_a_long_random_secret
+JWT_EXPIRES_IN=1h
+PORT=3000
 ```
 
-**3. Iniciar el Servidor en Desarrollo:**
+Start the API and Socket.IO server:
 
 ```bash
 npm run dev
 ```
 
-**4. Ejecutar las Pruebas Unitarias:**
+The backend listens on `http://localhost:3000` by default. On startup, Sequelize authenticates and synchronizes the models.
+
+### 2. Configure the frontend
+
+In a second terminal:
+
+```bash
+cd uno-frontend
+npm install
+npm run dev
+```
+
+Open the URL printed by Vite, normally `http://localhost:5173`. During development, Vite proxies `/api` and `/socket.io` to port `3000`.
+
+## Authentication
+
+For authenticated REST requests with a JSON body, pass the JWT in the `access_token` field. This also works for `DELETE /api/auth/users/:id` and `DELETE /api/games/:id`; the middleware reads the token from the request body.
+
+```json
+{
+  "access_token": "YOUR_JWT"
+}
+```
+
+Socket.IO sends the same JWT once during its handshake.
+
+The server verifies the token before accepting the socket and stores the decoded user as `socket.user`.
+
+## REST API
+
+All routes start with `/api`.
+
+### Authentication: `/api/auth`
+
+| Method | Path | Description |
+| --- | --- | --- |
+| POST | `/register` | Create a user |
+| POST | `/login` | Return a JWT |
+| POST | `/logout` | Revoke the current JWT |
+| POST | `/profile` | Return the authenticated profile |
+| DELETE | `/users/:id` | Delete your own account and revoke the JWT |
+
+Example account deletion:
+
+```http
+DELETE /api/auth/users/5
+Content-Type: application/json
+
+{
+  "access_token": "YOUR_JWT"
+}
+```
+
+The user ID inside the token must match `:id`; otherwise the API returns `403`. A successful deletion returns `204 No Content`: the request contains the token, and the response has no body.
+
+### Games: `/api/games`
+
+| Method | Path | Description |
+| --- | --- | --- |
+| POST | `/` | Create a game |
+| GET | `/` | List games |
+| GET | `/:id` | Get one game |
+| PUT | `/:id` | Update a game |
+| DELETE | `/:id` | Delete a game |
+| POST | `/join` | Join a waiting game |
+| POST | `/start` | Start a game |
+| POST | `/leave` | Leave a game |
+| POST | `/end` | End a game manually |
+| POST | `/state` | Get the basic state |
+| POST | `/players` | Get players |
+| POST | `/current-player` | Get the current player |
+| POST | `/top-card` | Get the discard card |
+| POST | `/scores` | Get scores |
+| POST | `/play-card` | Play a card |
+| POST | `/draw-card` | Draw a card |
+| POST | `/say-uno` | Declare UNO |
+| POST | `/catch-uno` | Penalize a player who did not say UNO |
+| POST | `/hand` | Get the authenticated player's hand |
+| POST | `/history` | Get turn history |
+| POST | `/state-detail` | Get a player-specific full state |
+| POST | `/suggest-card` | Suggest a legal card for the current player |
+
+Suggestion request and response:
+
+```json
+{
+  "game_id": 5,
+  "access_token": "YOUR_JWT"
+}
+```
+
+```json
+{
+  "game_id": 5,
+  "suggested_card": "green reverse",
+  "message": "Playable card found"
+}
+```
+
+When no card can be played, `suggested_card` is `null`. The game must be in progress, the user must belong to it, and it must be that user's turn.
+
+### Cards, scores, and statistics
+
+- `/api/cards`: standard `POST`, `GET`, `GET /:id`, `PUT /:id`, and `DELETE /:id` operations.
+- `/api/scores`: standard `POST`, `GET`, `GET /:id`, `PUT /:id`, and `DELETE /:id` operations.
+- `/api/stats/requests`
+- `/api/stats/response-times`
+- `/api/stats/status-codes`
+- `/api/stats/popular-endpoints`
+
+## Socket.IO events
+
+### Client to server
+
+| Event | Important payload fields |
+| --- | --- |
+| `join` | `game_id` |
+| `start-game` | `game_id` |
+| `play-card` | `game_id`, `card`, `chosen_color` for wild cards |
+| `draw-card` | `game_id` |
+| `say-uno` | `game_id` |
+| `catch-uno` | `game_id`, `target_user_id` |
+| `leave-game` | `game_id` |
+
+### Server to client
+
+| Event | Purpose |
+| --- | --- |
+| `join` | Refresh lobby players |
+| `start-game` | Confirm that start succeeded to the requester |
+| `play-card`, `draw-card`, `say-uno`, `catch-uno`, `leave-game` | Confirm an action to the requester |
+| `game-state` | Push a fresh personalized board after a successful change |
+| `game-ended` | Send the winner message and final scores to the room |
+| `error` | Return `{ event, message }` for a failed action |
+| `connect_error` | Report JWT handshake failures on the client |
+
+## Card display and wild colors
+
+The backend sends simple strings such as `red 7`, `green draw_two`, `wild`, or `blue wild_draw_four`. `cardParser.js` converts them into sprite IDs such as `red-7`, `green-draw2`, `wild-black`, or `wild4-blue`. `Card.jsx` then uses `cardSprite.js` to select the correct row and column from `uno-cards.png`.
+
+Cards in a player's hand display a wild card with its black face. After it is played, `GameService` stores `currentColor`, includes that color in the next `topCard`, and the frontend renders the colored wild sprite.
+
+## Tests
+
+Run all backend tests once:
 
 ```bash
 npm test
 ```
 
-###  Postman collection
+Run with coverage:
 
-To test all the endpoints, import the Postman collection:
+```bash
+npm run test:coverage
+```
 
-1. Download the collection file: [
-https://drive.google.com/file/d/1Ba-rxW2MxH8aF6_M7SKqpBJQ865gA0J/view?usp=sharing]
-2. Open Postman → **Export** → paste the link or select the downloaded file.
-###  Available endpoints
+The test setup replaces MySQL with an in-memory SQLite database. Service and controller tests mock dependencies where isolation is useful, repository tests exercise real Sequelize operations, and socket tests verify room events such as `game-ended`.
 
-## 📡 Endpoints de la API (Estructura Postman)
+The React frontend currently has no automated test command; `npm run build` is its main compile-time verification.
 
-### 🔑 Auth (`/api/auth`)
-- `POST /api/auth/register` — Register
-- `POST /api/auth/login` — Login
-- `POST /api/auth/logout` — Logout
-- `POST /api/auth/profile` — Profile
+```bash
+cd uno-frontend
+npm run build
+```
 
-### 🎮 Game_CRUD (`/api/games`)
-- `GET /api/games` — GetAll
-- `GET /api/games/:id` — Get_By_Id
-- `POST /api/games` — Create
-- `PUT /api/games/:id` — Update
-- `DELETE /api/games/:id` — Delete
+## Design concepts
 
-### ⚡ Game_Advacended (`/api/games`)
-- `POST /api/games/join` — Join
-- `POST /api/games/start` — Start
-- `POST /api/games/leave` — Leave
-- `POST /api/games/end` — End
-- `POST /api/games/state` — State
-- `POST /api/games/players` — Players
-- `POST /api/games/current-player` — CurrentPlayer
-- `POST /api/games/top-card` — TopCard
-- `POST /api/games/scores` — Scores
+The code demonstrates:
 
-### 🃏 Card_CRUD (`/api/cards`)
-- `GET /api/cards` — GetAll
-- `GET /api/cards/:id` — Get_By_Id
-- `POST /api/cards` — Create
-- `PUT /api/cards/:id` — Update
-- `DELETE /api/cards/:id` — Delete
+- SOLID through layered responsibilities, small interfaces, factories, and dependency injection.
+- A monad-like `Result` type for explicit success and failure paths.
+- Higher-order functions in validators, middleware factories, callbacks, and array operations.
+- Recursion when dealing the initial cards.
+- Generator functions for lazy card and socket iteration.
+- `map`, `find`, `filter`, `some`, `reduce`, and function composition.
 
-### 🏆 Score_CRUD (`/api/scores`)
-- `GET /api/scores` — GetAll
-- `GET /api/scores/:id` — Get_By_Id
-- `POST /api/scores` — Create
-- `PUT /api/scores/:id` — Update
-- `DELETE /api/scores/:id` — Delete
+## Postman collection
 
-## Desarrollado por Marcelo Medrano Fonseca para el proyecto Capstone UNO.
+The original collection is available at <https://drive.google.com/file/d/1IBsu9ZvQL6RZ4Wt3hlK2ficQOGxGXZAi/view?usp=sharing>
